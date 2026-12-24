@@ -84,7 +84,8 @@ pub struct ViewerApp {
     filter_text: String,
     favorites_only: bool,
     grid_thumb_size: u32,
-    config_dirty: bool,
+    saved_config: String,
+    save_state: u8, // 0=标准位置, 1=便携位置, 2=保存失败
     pending_scroll_to: Option<usize>,
     fonts_ready: bool,
     meta_cache: Option<(PathBuf, Option<(u32, u32)>, ImageMeta)>,
@@ -109,7 +110,9 @@ impl ViewerApp {
     ) -> Self {
         let config = Config::load();
         let initial_thumb_size = config.thumbnail_size;
-        let theme = Theme::from_mode(config.theme, config.palette, true);
+        let system_dark = detect_system_dark();
+        let theme = Theme::from_mode(config.theme, config.palette, system_dark);
+        let saved_config = toml::to_string(&config).unwrap_or_default();
         let current_dir = config
             .last_directory
             .clone()
@@ -145,14 +148,15 @@ impl ViewerApp {
             filter_text: String::new(),
             favorites_only: false,
             grid_thumb_size: initial_thumb_size,
-            config_dirty: false,
+            saved_config,
+            save_state: 0,
             pending_scroll_to: None,
             fonts_ready: false,
             meta_cache: None,
             hist_cache: None,
             want_fullscreen: false,
             fullscreen: false,
-            system_dark: detect_system_dark(),
+            system_dark,
             incoming,
         };
         // 文件关联双击图片时 Windows 会把路径作为命令行参数传入
@@ -218,7 +222,6 @@ impl ViewerApp {
         self.viewer.reset_all();
         self.textures.clear();
         self.slideshow = false;
-        self.config_dirty = true;
         self.save_config();
     }
 
@@ -291,8 +294,41 @@ impl ViewerApp {
     }
 
     fn save_config(&mut self) {
-        self.config.save();
-        self.config_dirty = false;
+        let snapshot = toml::to_string(&self.config).ok();
+        match self.config.save() {
+            Ok(path) => {
+                if let Some(text) = snapshot {
+                    self.saved_config = text;
+                }
+                let state = if Config::is_portable_path(&path) {
+                    1
+                } else {
+                    0
+                };
+                if state != self.save_state {
+                    self.save_state = state;
+                    if state == 1 {
+                        self.notify("用户配置目录受限，设置已保存到程序目录", false);
+                    }
+                }
+            }
+            Err(e) => {
+                if self.save_state != 2 {
+                    self.save_state = 2;
+                    self.notify(format!("设置保存失败：{e}"), true);
+                }
+            }
+        }
+    }
+
+    /// eframe 退出时直接 `std::process::exit(0)`，不会执行 `Drop`；
+    /// 因此在每帧逻辑末尾比对配置快照，任何改动立即落盘。
+    fn sync_config(&mut self) {
+        if let Ok(text) = toml::to_string(&self.config) {
+            if text != self.saved_config {
+                self.save_config();
+            }
+        }
     }
 
     fn handle_shortcuts(&mut self, ctx: &Context) {
@@ -2064,7 +2100,7 @@ impl ViewerApp {
                         )
                         .changed()
                     {
-                        self.config_dirty = true;
+                        self.save_config();
                     }
                 });
                 ui.add_space(4.0);
@@ -2597,7 +2633,7 @@ fn paint_thumb(ui: &mut egui::Ui, tex: &TextureHandle, rect: egui::Rect) {
 
 impl Drop for ViewerApp {
     fn drop(&mut self) {
-        self.config.save();
+        let _ = self.config.save();
     }
 }
 
@@ -2669,6 +2705,15 @@ impl eframe::App for ViewerApp {
         if let Some(path) = current_path {
             self.cache.request_full(&path);
         }
+        self.sync_config();
+    }
+
+    fn save(&mut self, _storage: &mut dyn eframe::Storage) {
+        let _ = self.config.save();
+    }
+
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        let _ = self.config.save();
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
