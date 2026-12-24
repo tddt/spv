@@ -120,6 +120,7 @@ pub fn show(
     img_size: [usize; 2],
     state: &mut ViewerState,
     theme: &Theme,
+    overlay_open: bool,
 ) -> ViewerOutput {
     let mut out = ViewerOutput::default();
     let avail = ui.available_size();
@@ -193,9 +194,13 @@ pub fn show(
     // Ctrl + wheel into `zoom_delta` (> 1 = wheel up, < 1 = wheel down) while
     // clearing `smooth_scroll_delta` (InputOptions::zoom_modifier = COMMAND).
     // Ctrl + wheel zooms anchored at cursor; plain wheel switches images.
-    let hover_in_view = ctx
-        .input(|i| i.pointer.hover_pos())
-        .is_some_and(|pos| rect.contains(pos));
+    // A floating dialog (settings / palette / etc.) is drawn on top of the central
+    // area and receives wheel & pointer events itself; never let them fall through
+    // to image switching, zoom, pan or double-click.
+    let hover_in_view = !overlay_open
+        && ctx
+            .input(|i| i.pointer.hover_pos())
+            .is_some_and(|pos| rect.contains(pos));
     if hover_in_view {
         let zoom_delta = ctx.input(|i| i.zoom_delta());
         let ctrl = ctx.input(|i| i.modifiers.ctrl || i.modifiers.command);
@@ -229,28 +234,31 @@ pub fn show(
         }
     }
 
-    if response.dragged_by(PointerButton::Primary) || response.dragged_by(PointerButton::Middle) {
+    if !overlay_open
+        && (response.dragged_by(PointerButton::Primary)
+            || response.dragged_by(PointerButton::Middle))
+    {
         state.pan += response.drag_delta();
         state.fit_mode = FitMode::Custom;
         out.interacted = true;
     }
 
-    if response.double_clicked_by(PointerButton::Primary) {
+    if !overlay_open && response.double_clicked_by(PointerButton::Primary) {
         out.toggle_fit_actual = true;
         out.interacted = true;
     }
 
-    if response.clicked_by(PointerButton::Extra1) {
+    if !overlay_open && response.clicked_by(PointerButton::Extra1) {
         out.want_prev = true;
     }
-    if response.clicked_by(PointerButton::Extra2) {
+    if !overlay_open && response.clicked_by(PointerButton::Extra2) {
         out.want_next = true;
     }
 
     // Hover cursor feedback
-    if response.hovered() && !response.dragged() {
+    if !overlay_open && response.hovered() && !response.dragged() {
         ctx.set_cursor_icon(egui::CursorIcon::Grab);
-    } else if response.dragged() {
+    } else if !overlay_open && response.dragged() {
         ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
     }
 

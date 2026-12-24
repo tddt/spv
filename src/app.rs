@@ -1657,7 +1657,21 @@ impl ViewerApp {
             util::transform_color_image(&base, rot, fh, fv)
         });
         let size = texture.size();
-        let out = viewer::show(ctx, ui, &texture, size, &mut self.viewer, &self.theme);
+        let overlay_open = self.show_settings
+            || self.show_palette_menu
+            || self.show_shortcuts
+            || self.show_delete_confirm
+            || self.rename_state.is_some()
+            || self.export_state.is_some();
+        let out = viewer::show(
+            ctx,
+            ui,
+            &texture,
+            size,
+            &mut self.viewer,
+            &self.theme,
+            overlay_open,
+        );
         if out.want_prev {
             self.step(-1);
         }
@@ -1874,6 +1888,14 @@ impl ViewerApp {
                             self.config.theme = m;
                             self.save_config();
                         }
+                    }
+                });
+                ui.add_space(10.0);
+                ui.separator();
+                ui.add_space(8.0);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if dialog_button(ui, "关闭", true, theme) {
+                        self.show_palette_menu = false;
                     }
                 });
             });
