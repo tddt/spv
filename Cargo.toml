@@ -20,6 +20,7 @@ windows = { version = "0.62", features = [
     "Win32_UI_Controls_Dialogs",
     "Win32_UI_Shell",
     "Win32_UI_Shell_Common",
+    "Win32_UI_WindowsAndMessaging",
 ] }
 kamadak-exif = "0.6"
 serde = { version = "1", features = ["derive"] }

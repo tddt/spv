@@ -14,11 +14,12 @@ use std::path::PathBuf;
 
 use windows::Win32::Foundation::ERROR_SUCCESS;
 use windows::Win32::System::Registry::{
-    HKEY, HKEY_CURRENT_USER, KEY_QUERY_VALUE, KEY_SET_VALUE, REG_SZ, REG_VALUE_TYPE, RegCloseKey,
-    RegCreateKeyW, RegDeleteTreeW, RegDeleteValueW, RegOpenKeyExW, RegQueryValueExW,
+    HKEY, HKEY_CURRENT_USER, KEY_QUERY_VALUE, KEY_SET_VALUE, REG_DWORD, REG_SZ, REG_VALUE_TYPE,
+    RegCloseKey, RegCreateKeyW, RegDeleteTreeW, RegDeleteValueW, RegOpenKeyExW, RegQueryValueExW,
     RegSetValueExW,
 };
-use windows::Win32::UI::Shell::{SHCNE_ASSOCCHANGED, SHCNF_IDLIST, SHChangeNotify};
+use windows::Win32::UI::Shell::{SHCNE_ASSOCCHANGED, SHCNF_IDLIST, SHChangeNotify, ShellExecuteW};
+use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 use windows::core::PCWSTR;
 
 /// 本程序真正能解码的图片格式（与 `image` crate 启用的解码器对应）。
@@ -243,18 +244,56 @@ pub fn has_user_choice_overrides() -> bool {
     })
 }
 
+/// 读取 Windows「应用模式」深浅色偏好（`AppsUseLightTheme`）。
+/// 直接调用 Win32 注册表 API，避免启动 `reg.exe` 子进程（附带控制台窗口，且可能被安全策略拦截）。
+pub fn system_uses_dark_theme() -> bool {
+    let Some(handle) = open_key(
+        r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+        false,
+    ) else {
+        return true;
+    };
+    let name = wide("AppsUseLightTheme");
+    let mut data: u32 = 1;
+    let mut len = std::mem::size_of::<u32>() as u32;
+    let mut ty = REG_VALUE_TYPE::default();
+    // SAFETY: `data` is a valid u32 out-buffer and `len` is its byte size.
+    let res = unsafe {
+        RegQueryValueExW(
+            handle,
+            PCWSTR(name.as_ptr()),
+            None,
+            Some(&mut ty),
+            Some(std::ptr::addr_of_mut!(data).cast::<u8>()),
+            Some(&mut len),
+        )
+    };
+    close_key(handle);
+    if res.is_err() || ty != REG_DWORD || len as usize != std::mem::size_of::<u32>() {
+        return true;
+    }
+    data == 0
+}
+
 /// 打开 Windows 11/10 的「默认应用」设置页，供用户手动确认 UserChoice。
 pub fn open_default_apps_settings() -> Result<(), String> {
-    let status = std::process::Command::new("cmd")
-        .args(["/C", "start", "", "ms-settings:defaultapps"])
-        .spawn()
-        .map_err(|e| format!("无法打开系统设置: {e}"))?
-        .wait()
-        .map_err(|e| format!("无法打开系统设置: {e}"))?;
-    if status.success() {
+    let verb = wide("open");
+    let target = wide("ms-settings:defaultapps");
+    // SAFETY: both strings are null-terminated wide buffers.
+    let res = unsafe {
+        ShellExecuteW(
+            None,
+            PCWSTR(verb.as_ptr()),
+            PCWSTR(target.as_ptr()),
+            None,
+            None,
+            SW_SHOWNORMAL,
+        )
+    };
+    if res.0 as usize > 32 {
         Ok(())
     } else {
-        Err("打开系统设置失败".into())
+        Err(format!("打开系统设置失败（代码 {}）", res.0 as usize))
     }
 }
 

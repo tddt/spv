@@ -2519,20 +2519,12 @@ fn dialog_frame(theme: &Theme) -> egui::Frame {
 fn detect_system_dark() -> bool {
     #[cfg(target_os = "windows")]
     {
-        if let Ok(out) = std::process::Command::new("reg")
-            .args([
-                "query",
-                r"HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
-                "/v",
-                "AppsUseLightTheme",
-            ])
-            .output()
-        {
-            let text = String::from_utf8_lossy(&out.stdout);
-            return text.contains("0x0");
-        }
+        return file_assoc::system_uses_dark_theme();
     }
-    true
+    #[cfg(not(target_os = "windows"))]
+    {
+        true
+    }
 }
 
 fn short_path(path: &Path) -> String {
