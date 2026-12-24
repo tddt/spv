@@ -4,8 +4,9 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
 use egui::ColorImage;
+use image::AnimationDecoder;
 use image::codecs::gif::GifDecoder;
-use image::{DynamicImage, ImageReader, RgbaImage, animation::AnimationDecoder};
+use image::{DynamicImage, ImageReader, RgbaImage};
 
 /// One decoded frame (animated GIFs can produce several).
 pub struct FrameData {
@@ -25,7 +26,7 @@ impl DecodedImage {
         self.frames
             .first()
             .map(|f| to_color_image(&f.rgba))
-            .unwrap_or_else(|| ColorImage::new([1, 1], egui::Color32::TRANSPARENT))
+            .unwrap_or_else(|| ColorImage::new([1, 1], vec![egui::Color32::TRANSPARENT]))
     }
 }
 
@@ -247,16 +248,18 @@ impl ImageCache {
     }
 }
 
-fn reader_for(path: &PathBuf) -> Result<ImageReader<std::fs::File>, String> {
+type BufReader = std::io::BufReader<std::fs::File>;
+
+fn reader_for(path: &PathBuf) -> Result<ImageReader<BufReader>, String> {
     let reader = ImageReader::open(path).map_err(|e| format!("无法打开文件: {e}"))?;
     let mut reader = reader
         .with_guessed_format()
         .map_err(|e| format!("无法识别格式: {e}"))?;
-    reader.limits(image::Limits {
-        max_alloc: Some(512 * 1024 * 1024),
-        max_image_width: Some(32_768),
-        max_image_height: Some(32_768),
-    });
+    let mut limits = image::Limits::default();
+    limits.max_alloc = Some(512 * 1024 * 1024);
+    limits.max_image_width = Some(32_768);
+    limits.max_image_height = Some(32_768);
+    reader.limits(limits);
     Ok(reader)
 }
 
@@ -271,7 +274,7 @@ fn decode_full(path: &PathBuf) -> Result<DecodedImage, String> {
             let mut total_pixels = 0u64;
             for frame in decoder.into_frames().take(240) {
                 let Ok(frame) = frame else { break };
-                let delay = frame.delay();
+                let delay: Duration = frame.delay().into();
                 let rgba = frame.into_buffer();
                 total_pixels += rgba.width() as u64 * rgba.height() as u64;
                 if total_pixels > 120_000_000 {

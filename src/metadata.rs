@@ -112,7 +112,7 @@ pub fn collect(path: &Path, dimensions: Option<(u32, u32)>) -> ImageMeta {
                 (Tag::DateTime, "EXIF 时间"),
                 (Tag::ExposureTime, "快门"),
                 (Tag::FNumber, "光圈"),
-                (Tag::ISOSpeedRatings, "ISO"),
+                (Tag::PhotographicSensitivity, "ISO"),
                 (Tag::FocalLength, "焦距"),
                 (Tag::FocalLengthIn35mmFilm, "等效焦距"),
                 (Tag::ExposureBiasValue, "曝光补偿"),

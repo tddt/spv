@@ -1,14 +1,14 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::time::Duration;
 
-use egui::{ColorImage, Context, Frame, Key, Modifiers, TextureHandle, TextureOptions, vec2};
+use egui::{ColorImage, Context, Key, Modifiers, TextureHandle, TextureOptions, vec2};
 
 use crate::browser::{self, MediaFile};
 use crate::config::{Config, SortKey, ThemeMode, ViewMode};
+use crate::dialog;
 use crate::histogram::Histogram;
-use crate::image_cache::{DecodedImage, ImageCache, to_color_image};
+use crate::image_cache::{ImageCache, to_color_image};
 use crate::metadata::{self, ImageMeta};
 use crate::theme::{self, Theme};
 use crate::util;
@@ -91,6 +91,7 @@ pub struct ViewerApp {
 impl ViewerApp {
     pub fn new() -> Self {
         let config = Config::load();
+        let initial_thumb_size = config.thumbnail_size;
         let theme = Theme::from_mode(config.theme, true);
         let current_dir = config
             .last_directory
@@ -122,7 +123,7 @@ impl ViewerApp {
             show_shortcuts: false,
             filter_text: String::new(),
             favorites_only: false,
-            grid_thumb_size: config.thumbnail_size,
+            grid_thumb_size: initial_thumb_size,
             config_dirty: false,
             pending_scroll_to: None,
             fonts_ready: false,
@@ -206,7 +207,7 @@ impl ViewerApp {
             .or_else(|| if self.files.is_empty() { None } else { Some(0) });
     }
 
-    fn open_paths(&mut self, paths: Vec<PathBuf>) {
+    fn open_paths(&mut self, mut paths: Vec<PathBuf>) {
         if paths.is_empty() {
             return;
         }
@@ -214,7 +215,10 @@ impl ViewerApp {
             self.open_directory(paths.remove(0));
             return;
         }
-        let images: Vec<PathBuf> = paths.into_iter().filter(browser::is_supported).collect();
+        let images: Vec<PathBuf> = paths
+            .into_iter()
+            .filter(|p| browser::is_supported(p))
+            .collect();
         if images.is_empty() {
             self.notify("未找到受支持的图片文件", true);
             return;
@@ -229,7 +233,7 @@ impl ViewerApp {
             self.current_dir = dir.clone();
             self.files = files;
             self.index = idx;
-            self.config.last_directory = Some(dir);
+            self.config.last_directory = Some(dir.clone());
             self.config.add_recent_dir(dir);
         } else {
             let mut files: Vec<MediaFile> = images
@@ -247,16 +251,13 @@ impl ViewerApp {
     }
 
     fn pick_files(&mut self) {
-        if let Some(files) = rfd::FileDialog::new()
-            .add_filter("图片", browser::SUPPORTED_EXTENSIONS)
-            .pick_files()
-        {
+        if let Some(files) = dialog::pick_image_files(self.config.last_directory.as_deref()) {
             self.open_paths(files);
         }
     }
 
     fn pick_folder(&mut self) {
-        if let Some(dir) = rfd::FileDialog::new().pick_folder() {
+        if let Some(dir) = dialog::pick_folder(self.config.last_directory.as_deref()) {
             self.open_directory(dir);
         }
     }
@@ -507,7 +508,7 @@ impl ViewerApp {
     }
 
     fn viewer_available_size(&self, ctx: &Context) -> egui::Vec2 {
-        let screen = ctx.screen_rect().size();
+        let screen = ctx.viewport_rect().size();
         let toolbar = 48.0;
         let status = if self.config.show_status_bar {
             28.0
@@ -657,11 +658,11 @@ impl ViewerApp {
             .frame_index
             .min(decoded.frames.len().saturating_sub(1))];
         let stem = file.path.file_stem().unwrap_or_default().to_string_lossy();
-        let mut dialog = rfd::FileDialog::new().set_file_name(format!("{stem}.{format}"));
-        for (label, exts) in export_formats() {
-            dialog = dialog.add_filter(label, exts);
-        }
-        if let Some(target) = dialog.save_file() {
+        if let Some(target) = dialog::save_image_file(
+            self.config.last_directory.as_deref(),
+            &format!("{stem}.{format}"),
+            &format,
+        ) {
             match util::save_image(&frame.rgba, &target, quality) {
                 Ok(()) => self.notify(
                     format!(
@@ -675,17 +676,17 @@ impl ViewerApp {
         }
     }
 
-    fn draw_toolbar(&mut self, ctx: &Context) {
+    fn draw_toolbar(&mut self, ctx: &Context, ui: &mut egui::Ui) {
         let theme = self.theme.clone();
-        egui::TopBottomPanel::top("toolbar")
-            .exact_height(48.0)
+        egui::Panel::top("toolbar")
+            .exact_size(48.0)
             .frame(
                 egui::Frame::new()
                     .fill(theme.surface)
                     .inner_margin(egui::Margin::symmetric(10, 8))
                     .stroke(egui::Stroke::new(1.0, theme.border)),
             )
-            .show(ctx, |ui| {
+            .show(ui, |ui| {
                 ui.horizontal_centered(|ui| {
                     ui.label(
                         egui::RichText::new("◈ 映界")
@@ -841,12 +842,12 @@ impl ViewerApp {
             });
     }
 
-    fn draw_sidebar(&mut self, ctx: &Context) {
+    fn draw_sidebar(&mut self, ctx: &Context, ui: &mut egui::Ui) {
         let theme = self.theme.clone();
-        egui::SidePanel::left("sidebar")
-            .default_width(244.0)
-            .min_width(190.0)
-            .max_width(380.0)
+        egui::Panel::left("sidebar")
+            .default_size(244.0)
+            .min_size(190.0)
+            .max_size(380.0)
             .resizable(true)
             .frame(
                 egui::Frame::new()
@@ -854,7 +855,7 @@ impl ViewerApp {
                     .inner_margin(egui::Margin::same(10))
                     .stroke(egui::Stroke::new(1.0, theme.border)),
             )
-            .show(ctx, |ui| {
+            .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(egui::RichText::new("目录与文件").size(13.0).strong());
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -979,7 +980,7 @@ impl ViewerApp {
                 ui.separator();
 
                 let filter = self.filter_text.to_lowercase();
-                let entries: Vec<(usize, &MediaFile)> = self
+                let entries: Vec<(usize, MediaFile)> = self
                     .files
                     .iter()
                     .enumerate()
@@ -987,6 +988,7 @@ impl ViewerApp {
                         (filter.is_empty() || f.name.to_lowercase().contains(&filter))
                             && (!self.favorites_only || self.config.is_favorite(&f.path))
                     })
+                    .map(|(i, f)| (i, f.clone()))
                     .collect();
 
                 ui.label(
@@ -1017,8 +1019,8 @@ impl ViewerApp {
                             );
                         }
                         let thumb_rect = egui::Rect::from_min_max(
-                            row_rect.min + vec2(6.0, 6.0),
-                            row_rect.min + vec2(42.0, 44.0),
+                            egui::pos2(row_rect.min.x + 6.0, row_rect.min.y + 6.0),
+                            egui::pos2(row_rect.min.x + 42.0, row_rect.min.y + 44.0),
                         );
                         let ts = 40;
                         self.cache.request_thumb(&file.path, ts);
@@ -1065,12 +1067,12 @@ impl ViewerApp {
             });
     }
 
-    fn draw_info_panel(&mut self, ctx: &Context) {
+    fn draw_info_panel(&mut self, _ctx: &Context, ui: &mut egui::Ui) {
         let theme = self.theme.clone();
-        egui::SidePanel::right("info_panel")
-            .default_width(276.0)
-            .min_width(220.0)
-            .max_width(400.0)
+        egui::Panel::right("info_panel")
+            .default_size(276.0)
+            .min_size(220.0)
+            .max_size(400.0)
             .resizable(true)
             .frame(
                 egui::Frame::new()
@@ -1078,7 +1080,7 @@ impl ViewerApp {
                     .inner_margin(egui::Margin::same(10))
                     .stroke(egui::Stroke::new(1.0, theme.border)),
             )
-            .show(ctx, |ui| {
+            .show(ui, |ui| {
                 ui.label(egui::RichText::new("图片信息").size(13.0).strong());
                 ui.separator();
                 let Some(file) = self.current_file().cloned() else {
@@ -1176,11 +1178,11 @@ impl ViewerApp {
             });
     }
 
-    fn draw_central(&mut self, ctx: &Context) {
+    fn draw_central(&mut self, ctx: &Context, ui: &mut egui::Ui) {
         let theme = self.theme.clone();
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(theme.bg))
-            .show(ctx, |ui| {
+            .show(ui, |ui| {
                 if self.files.is_empty() || self.index.is_none() {
                     self.draw_empty_state(ui);
                     return;
@@ -1255,8 +1257,11 @@ impl ViewerApp {
                                 egui::StrokeKind::Inside,
                             );
                             let thumb_rect = egui::Rect::from_min_max(
-                                rect.min + vec2(10.0, 8.0),
-                                rect.max - vec2(10.0, row_h - ts as f32 - 8.0),
+                                egui::pos2(rect.min.x + 10.0, rect.min.y + 8.0),
+                                egui::pos2(
+                                    rect.max.x - 10.0,
+                                    rect.max.y - (row_h - ts as f32 - 8.0),
+                                ),
                             );
                             ui.painter().rect_filled(thumb_rect, 6.0, theme.bg);
                             self.cache.request_thumb(&file.path, ts);
@@ -1307,7 +1312,7 @@ impl ViewerApp {
         let Some(file) = self.current_file().cloned() else {
             return;
         };
-        let Some(decoded) = self.cache.full(&file.path).cloned() else {
+        let Some(decoded) = self.cache.full(&file.path).as_ref().cloned() else {
             if let Some(err) = self.cache.error(&file.path).map(|s| s.to_string()) {
                 ui.centered_and_justified(|ui| {
                     ui.vertical_centered(|ui| {
@@ -1385,17 +1390,17 @@ impl ViewerApp {
         }
     }
 
-    fn draw_status_bar(&mut self, ctx: &Context) {
+    fn draw_status_bar(&mut self, ctx: &Context, ui: &mut egui::Ui) {
         let theme = self.theme.clone();
-        egui::TopBottomPanel::bottom("status")
-            .exact_height(28.0)
+        egui::Panel::bottom("status")
+            .exact_size(28.0)
             .frame(
                 egui::Frame::new()
                     .fill(theme.surface)
                     .inner_margin(egui::Margin::symmetric(10, 4))
                     .stroke(egui::Stroke::new(1.0, theme.border)),
             )
-            .show(ctx, |ui| {
+            .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     if let Some(file) = self.current_file() {
                         ui.label(egui::RichText::new(truncate_str(&file.name, 48)).size(11.0));
@@ -1625,21 +1630,18 @@ impl ViewerApp {
     }
 
     fn draw_toast(&mut self, ctx: &Context) {
-        let Some((msg, ref mut ttl, is_error)) = self.toast else {
+        let Some(toast) = self.toast.as_mut() else {
             return;
         };
-        *ttl -= ctx.input(|i| i.stable_dt.min(0.1));
-        if *ttl <= 0.0 {
+        toast.1 -= ctx.input(|i| i.stable_dt.min(0.1));
+        if toast.1 <= 0.0 {
             self.toast = None;
             return;
         }
         ctx.request_repaint_after(Duration::from_millis(120));
         let theme = self.theme.clone();
-        let color = if is_error {
-            theme.danger
-        } else {
-            theme.success
-        };
+        let color = if toast.2 { theme.danger } else { theme.success };
+        let msg = toast.0.clone();
         egui::Area::new(egui::Id::new("toast"))
             .anchor(egui::Align2::CENTER_BOTTOM, vec2(0.0, -44.0))
             .order(egui::Order::Foreground)
@@ -1650,7 +1652,7 @@ impl ViewerApp {
                     .corner_radius(10.0)
                     .inner_margin(egui::Margin::symmetric(14, 8));
                 frame.show(ui, |ui| {
-                    ui.label(egui::RichText::new(msg.clone()).size(12.0).color(color));
+                    ui.label(egui::RichText::new(msg).size(12.0).color(color));
                 });
             });
     }
@@ -1756,7 +1758,7 @@ fn paint_thumb(ui: &mut egui::Ui, tex: &TextureHandle, rect: egui::Rect) {
     ui.painter().image(
         tex.id(),
         target,
-        egui::Rect::from_min_max(vec2(0.0, 0.0), vec2(1.0, 1.0)),
+        egui::Rect::from_two_pos(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
         egui::Color32::WHITE,
     );
 }
@@ -1778,7 +1780,7 @@ fn export_formats() -> Vec<(&'static str, &'static [&'static str])> {
 }
 
 impl eframe::App for ViewerApp {
-    fn update(&mut self, ctx: &Context, _frame: &mut Frame) {
+    fn logic(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
         if !self.fonts_ready {
             theme::setup_fonts(ctx);
             self.fonts_ready = true;
@@ -1811,7 +1813,7 @@ impl eframe::App for ViewerApp {
             i.raw
                 .dropped_files
                 .iter()
-                .filter_map(|f| f.path.as_ref().map(|p| p.as_ref().clone()))
+                .filter_map(|f| f.path.as_deref().map(Path::to_path_buf))
                 .collect()
         });
         if !dropped.is_empty() {
@@ -1819,22 +1821,26 @@ impl eframe::App for ViewerApp {
         }
 
         // Preload current image
-        if let Some(file) = self.current_file() {
-            self.cache.request_full(&file.path);
+        let current_path = self.current_file().map(|f| f.path.clone());
+        if let Some(path) = current_path {
+            self.cache.request_full(&path);
         }
+    }
 
-        self.draw_toolbar(ctx);
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        self.draw_toolbar(&ctx, ui);
         if self.config.show_sidebar {
-            self.draw_sidebar(ctx);
+            self.draw_sidebar(&ctx, ui);
         }
         if self.config.show_info_panel {
-            self.draw_info_panel(ctx);
+            self.draw_info_panel(&ctx, ui);
         }
-        self.draw_central(ctx);
         if self.config.show_status_bar {
-            self.draw_status_bar(ctx);
+            self.draw_status_bar(&ctx, ui);
         }
-        self.draw_dialogs(ctx);
-        self.draw_toast(ctx);
+        self.draw_central(&ctx, ui);
+        self.draw_dialogs(&ctx);
+        self.draw_toast(&ctx);
     }
 }

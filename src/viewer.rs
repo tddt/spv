@@ -156,9 +156,9 @@ pub fn show(
             while x < rect.max.x {
                 let color = if (row + col) % 2 == 0 { c1 } else { c2 };
                 painter.rect_filled(
-                    Rect::from_min_max(
-                        vec2(x, y),
-                        vec2((x + cell).min(rect.max.x), (y + cell).min(rect.max.y)),
+                    egui::Rect::from_two_pos(
+                        egui::pos2(x, y),
+                        egui::pos2((x + cell).min(rect.max.x), (y + cell).min(rect.max.y)),
                     ),
                     0.0,
                     color,
@@ -174,7 +174,7 @@ pub fn show(
     painter.image(
         texture.id(),
         img_rect,
-        Rect::from_min_max(vec2(0.0, 0.0), vec2(1.0, 1.0)),
+        egui::Rect::from_two_pos(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
         Color32::WHITE,
     );
 
@@ -187,7 +187,7 @@ pub fn show(
     );
 
     // Wheel zoom anchored at cursor.
-    let scroll = ctx.input(|i| i.scroll_delta.y);
+    let scroll = ctx.input(|i| i.smooth_scroll_delta.y);
     if scroll != 0.0 && rect.contains(ctx.input(|i| i.pointer.hover_pos().unwrap_or_default())) {
         if let Some(pos) = ctx.input(|i| i.pointer.hover_pos()) {
             let factor = (1.15f32).powf(-scroll / 100.0);

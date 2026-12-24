@@ -165,7 +165,7 @@ pub fn open_target(
     }
     if is_supported(&path) {
         if let Some(parent) = path.parent() {
-            let mut files = scan_directory(parent, false, key, desc);
+            let files = scan_directory(parent, false, key, desc);
             if let Some(idx) = files.iter().position(|f| f.path == path) {
                 return (parent.to_path_buf(), files, Some(idx));
             }

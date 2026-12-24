@@ -106,20 +106,25 @@ impl Theme {
         visuals.widgets.open.bg_fill = self.elevated;
         visuals.widgets.open.fg_stroke.color = self.text;
 
-        visuals.widgets.noninteractive.corner_radius = 8.0;
-        visuals.widgets.inactive.corner_radius = 8.0;
-        visuals.widgets.hovered.corner_radius = 8.0;
-        visuals.widgets.active.corner_radius = 8.0;
-        visuals.widgets.open.corner_radius = 8.0;
+        visuals.widgets.noninteractive.corner_radius = 8.0.into();
+        visuals.widgets.inactive.corner_radius = 8.0.into();
+        visuals.widgets.hovered.corner_radius = 8.0.into();
+        visuals.widgets.active.corner_radius = 8.0.into();
+        visuals.widgets.open.corner_radius = 8.0.into();
 
-        ctx.set_visuals(visuals);
-
-        let mut style = (*ctx.style()).clone();
-        style.spacing.item_spacing = egui::vec2(8.0, 6.0);
-        style.spacing.button_padding = egui::vec2(10.0, 5.0);
-        style.spacing.window_margin = egui::Margin::same(12);
-        style.spacing.scroll_bar_width = 10.0;
-        ctx.set_style(style);
+        let theme_kind = if self.dark {
+            egui::Theme::Dark
+        } else {
+            egui::Theme::Light
+        };
+        ctx.set_visuals_of(theme_kind, visuals);
+        ctx.style_mut_of(theme_kind, |style| {
+            style.spacing.item_spacing = egui::vec2(8.0, 6.0);
+            style.spacing.button_padding = egui::vec2(10.0, 5.0);
+            style.spacing.window_margin = egui::Margin::same(12);
+            style.spacing.scroll.bar_width = 10.0;
+        });
+        ctx.set_theme(theme_kind);
     }
 }
 
@@ -141,7 +146,9 @@ pub fn setup_fonts(ctx: &Context) {
         if let Ok(bytes) = std::fs::read(path) {
             let data = FontData::from_owned(bytes);
             let name = format!("cjk-{i}");
-            fonts.font_data.insert(name.clone(), data);
+            fonts
+                .font_data
+                .insert(name.clone(), std::sync::Arc::new(data));
             if let Some(family) = fonts.families.get_mut(&FontFamily::Proportional) {
                 family.insert(0, name.clone());
             }

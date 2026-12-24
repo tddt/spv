@@ -1,6 +1,7 @@
 mod app;
 mod browser;
 mod config;
+mod dialog;
 mod histogram;
 mod image_cache;
 mod metadata;

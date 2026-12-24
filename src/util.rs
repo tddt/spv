@@ -43,6 +43,7 @@ pub fn transform_color_image(
     ColorImage {
         size: [dw, dh],
         pixels: out,
+        source_size: egui::Vec2::new(dw as f32, dh as f32),
     }
 }
 
@@ -117,7 +118,12 @@ pub fn save_image(rgba: &RgbaImage, target: &Path, quality: u8) -> Result<(), St
             let mut out =
                 std::io::BufWriter::new(std::fs::File::create(target).map_err(|e| e.to_string())?);
             image::codecs::webp::WebPEncoder::new_lossless(&mut out)
-                .encode_image(&img)
+                .write_image(
+                    img.as_bytes(),
+                    img.width(),
+                    img.height(),
+                    img.color().into(),
+                )
                 .map_err(|e| e.to_string())
         }
         _ => img
