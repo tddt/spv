@@ -119,10 +119,10 @@ impl Theme {
         };
         ctx.set_visuals_of(theme_kind, visuals);
         ctx.style_mut_of(theme_kind, |style| {
-            style.spacing.item_spacing = egui::vec2(8.0, 6.0);
-            style.spacing.button_padding = egui::vec2(10.0, 5.0);
-            style.spacing.window_margin = egui::Margin::same(12);
-            style.spacing.scroll.bar_width = 10.0;
+            style.spacing.item_spacing = egui::vec2(8.0, 4.0);
+            style.spacing.button_padding = egui::vec2(10.0, 6.0);
+            style.spacing.window_margin = egui::Margin::same(16);
+            style.spacing.scroll.bar_width = 8.0;
         });
         ctx.set_theme(theme_kind);
     }
@@ -132,7 +132,8 @@ fn hex(s: &str) -> Color32 {
     Color32::from_hex(s).unwrap_or(Color32::WHITE)
 }
 
-/// Load a CJK-capable system font so Chinese labels render cleanly.
+/// Load a CJK-capable system font plus a symbol fallback so text renders cleanly.
+/// Iconography itself is vector-drawn in `icons.rs` and never depends on glyphs.
 pub fn setup_fonts(ctx: &Context) {
     let candidates = [
         r"C:\Windows\Fonts\msyh.ttc",
@@ -154,6 +155,28 @@ pub fn setup_fonts(ctx: &Context) {
             }
             if let Some(family) = fonts.families.get_mut(&FontFamily::Monospace) {
                 family.insert(0, name);
+            }
+            break;
+        }
+    }
+
+    // Segoe UI Symbol fills in dingbats / arrows / geometric marks missing from CJK fonts.
+    let symbol_candidates = [
+        r"C:\Windows\Fonts\seguisym.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    ];
+    for (i, path) in symbol_candidates.iter().enumerate() {
+        if let Ok(bytes) = std::fs::read(path) {
+            let name = format!("symbols-{i}");
+            fonts.font_data.insert(
+                name.clone(),
+                std::sync::Arc::new(FontData::from_owned(bytes)),
+            );
+            if let Some(family) = fonts.families.get_mut(&FontFamily::Proportional) {
+                family.insert(1, name.clone());
+            }
+            if let Some(family) = fonts.families.get_mut(&FontFamily::Monospace) {
+                family.insert(1, name);
             }
             break;
         }

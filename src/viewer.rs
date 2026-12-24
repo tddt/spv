@@ -139,26 +139,29 @@ pub fn show(
     if state.checkerboard {
         let cell = 16.0;
         let c1 = if theme.dark {
-            Color32::from_gray(36)
+            Color32::from_gray(38)
         } else {
             Color32::from_gray(224)
         };
         let c2 = if theme.dark {
-            Color32::from_gray(46)
+            Color32::from_gray(50)
         } else {
             Color32::from_gray(238)
         };
         let mut row = 0;
-        let mut y = rect.min.y;
-        while y < rect.max.y {
+        let mut y = img_rect.min.y;
+        while y < img_rect.max.y {
             let mut col = 0;
-            let mut x = rect.min.x;
-            while x < rect.max.x {
+            let mut x = img_rect.min.x;
+            while x < img_rect.max.x {
                 let color = if (row + col) % 2 == 0 { c1 } else { c2 };
                 painter.rect_filled(
                     egui::Rect::from_two_pos(
                         egui::pos2(x, y),
-                        egui::pos2((x + cell).min(rect.max.x), (y + cell).min(rect.max.y)),
+                        egui::pos2(
+                            (x + cell).min(img_rect.max.x),
+                            (y + cell).min(img_rect.max.y),
+                        ),
                     ),
                     0.0,
                     color,

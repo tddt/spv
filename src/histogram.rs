@@ -1,4 +1,4 @@
-use egui::{Color32, Pos2, Rect, Stroke, Ui};
+use egui::{Color32, Pos2, Rect, Stroke};
 use image::RgbaImage;
 
 #[derive(Debug, Clone)]
@@ -38,16 +38,14 @@ impl Histogram {
         h
     }
 
-    pub fn paint(
+    pub fn paint_in(
         &self,
-        ui: &mut Ui,
-        height: f32,
+        painter: &egui::Painter,
+        rect: Rect,
         colors: (Color32, Color32, Color32),
         bg: Color32,
     ) {
-        let avail = ui.available_width();
-        let (rect, _) = ui.allocate_exact_size(egui::vec2(avail, height), egui::Sense::hover());
-        ui.painter().rect_filled(rect, 4.0, bg);
+        painter.rect_filled(rect, 4.0, bg);
         let pad = 4.0;
         let inner = Rect::from_min_max(
             Pos2::new(rect.min.x + pad, rect.min.y + pad),
@@ -63,8 +61,7 @@ impl Histogram {
                 let y = inner.max.y - (v as f32 / self.peak as f32) * h;
                 let p = Pos2::new(x, y);
                 if let Some(last) = prev {
-                    ui.painter()
-                        .line_segment([last, p], Stroke::new(1.0, color));
+                    painter.line_segment([last, p], Stroke::new(1.0, color));
                 }
                 prev = Some(p);
             }

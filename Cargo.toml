@@ -2,7 +2,7 @@
 name = "picture_viewer"
 version = "0.1.0"
 edition = "2024"
-description = "A fast, feature-rich desktop image viewer written in Rust"
+description = "简单图片浏览器 — 基于 Rust 的 PC 端图片浏览器"
 license = "MIT"
 
 [dependencies]

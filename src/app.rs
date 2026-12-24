@@ -8,6 +8,7 @@ use crate::browser::{self, MediaFile};
 use crate::config::{Config, SortKey, ThemeMode, ViewMode};
 use crate::dialog;
 use crate::histogram::Histogram;
+use crate::icons::{self, Icon};
 use crate::image_cache::{ImageCache, to_color_image};
 use crate::metadata::{self, ImageMeta};
 use crate::theme::{self, Theme};
@@ -679,33 +680,51 @@ impl ViewerApp {
     fn draw_toolbar(&mut self, ctx: &Context, ui: &mut egui::Ui) {
         let theme = self.theme.clone();
         egui::Panel::top("toolbar")
-            .exact_size(48.0)
+            .exact_size(56.0)
             .frame(
                 egui::Frame::new()
                     .fill(theme.surface)
-                    .inner_margin(egui::Margin::symmetric(10, 8))
-                    .stroke(egui::Stroke::new(1.0, theme.border)),
+                    .inner_margin(egui::Margin::symmetric(16, 10))
+                    .stroke(egui::Stroke::new(1.0, theme.border.gamma_multiply(0.75))),
             )
             .show(ui, |ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
                 ui.horizontal_centered(|ui| {
+                    // Brand mark: a viewfinder glyph + plain wordmark, no decorative subtitle.
+                    let (mark_area, _) =
+                        ui.allocate_exact_size(vec2(28.0, 32.0), egui::Sense::hover());
+                    let mark_rect =
+                        egui::Rect::from_center_size(mark_area.center(), vec2(22.0, 22.0));
+                    icons::paint(ui.painter(), Icon::Brand, mark_rect, theme.primary);
                     ui.label(
-                        egui::RichText::new("◈ 映界")
-                            .size(16.0)
+                        egui::RichText::new("简单图片浏览器")
+                            .size(15.0)
                             .strong()
-                            .color(theme.accent),
+                            .color(theme.text),
                     );
-                    ui.label(
-                        egui::RichText::new("IMAGE VIEWER")
-                            .size(9.0)
-                            .color(theme.muted),
-                    );
-                    ui.add_space(6.0);
+                    ui.add_space(8.0);
                     ui.separator();
 
-                    if tool_btn(ui, "打开图片", "打开图片文件 (Ctrl+O)", false, &theme) {
+                    if icons::action_button(
+                        ui,
+                        Some(Icon::Image),
+                        Some("打开图片"),
+                        "打开图片文件 (Ctrl+O)",
+                        false,
+                        &theme,
+                        32.0,
+                    ) {
                         self.pick_files();
                     }
-                    if tool_btn(ui, "文件夹", "打开文件夹 (Ctrl+Shift+O)", false, &theme) {
+                    if icons::action_button(
+                        ui,
+                        Some(Icon::Folder),
+                        Some("文件夹"),
+                        "打开文件夹 (Ctrl+Shift+O)",
+                        false,
+                        &theme,
+                        32.0,
+                    ) {
                         self.pick_folder();
                     }
                     ui.separator();
@@ -715,17 +734,25 @@ impl ViewerApp {
                         None => "0 / 0".into(),
                     };
                     ui.label(egui::RichText::new(idx_text).size(12.0).color(theme.muted));
-                    if tool_btn(ui, "‹", "上一张 (←)", false, &theme) {
+                    if icons::icon_button(ui, Icon::ChevronLeft, "上一张 (←)", false, &theme) {
                         self.step(-1);
                     }
-                    if tool_btn(ui, "›", "下一张 (→)", false, &theme) {
+                    if icons::icon_button(ui, Icon::ChevronRight, "下一张 (→)", false, &theme)
+                    {
                         self.step(1);
                     }
                     ui.separator();
 
                     let is_grid = self.config.view_mode == ViewMode::Grid;
-                    if tool_btn(ui, "⊞ 网格", "切换缩略图网格 (Ctrl+G)", is_grid, &theme)
-                    {
+                    if icons::action_button(
+                        ui,
+                        Some(Icon::Grid),
+                        Some("网格"),
+                        "切换缩略图网格 (Ctrl+G)",
+                        is_grid,
+                        &theme,
+                        32.0,
+                    ) {
                         self.config.view_mode = if is_grid {
                             ViewMode::Single
                         } else {
@@ -733,55 +760,85 @@ impl ViewerApp {
                         };
                         self.save_config();
                     }
-                    if tool_btn(
+                    if icons::action_button(
                         ui,
-                        "适应",
+                        Some(Icon::Fit),
+                        Some("适应"),
                         "适应窗口 (0)",
                         self.viewer.fit_mode == FitMode::Fit,
                         &theme,
+                        32.0,
                     ) {
                         self.viewer.set_fit();
                     }
-                    if tool_btn(
+                    if icons::action_button(
                         ui,
-                        "1:1",
+                        None,
+                        Some("1:1"),
                         "实际像素大小 (1)",
                         self.viewer.fit_mode == FitMode::Actual,
                         &theme,
+                        32.0,
                     ) {
                         let (w, h) = self.current_dims().unwrap_or((1, 1));
                         let avail = self.viewer_available_size(ctx);
                         self.viewer.set_actual_size(avail, w as f32, h as f32);
                     }
                     ui.separator();
-                    if tool_btn(ui, "↺", "逆时针旋转 90° (Shift+R)", false, &theme) {
+                    if icons::icon_button(
+                        ui,
+                        Icon::RotateCcw,
+                        "逆时针旋转 90° (Shift+R)",
+                        false,
+                        &theme,
+                    ) {
                         self.viewer.rotation = (self.viewer.rotation + 3) % 4;
                     }
-                    if tool_btn(ui, "↻", "顺时针旋转 90° (R)", false, &theme) {
+                    if icons::icon_button(ui, Icon::RotateCw, "顺时针旋转 90° (R)", false, &theme)
+                    {
                         self.viewer.rotation = (self.viewer.rotation + 1) % 4;
                     }
-                    if tool_btn(ui, "⇄", "水平翻转 (H)", self.viewer.flip_h, &theme) {
+                    if icons::icon_button(
+                        ui,
+                        Icon::FlipH,
+                        "水平翻转 (H)",
+                        self.viewer.flip_h,
+                        &theme,
+                    ) {
                         self.viewer.flip_h = !self.viewer.flip_h;
                     }
-                    if tool_btn(ui, "⇅", "垂直翻转 (V)", self.viewer.flip_v, &theme) {
+                    if icons::icon_button(
+                        ui,
+                        Icon::FlipV,
+                        "垂直翻转 (V)",
+                        self.viewer.flip_v,
+                        &theme,
+                    ) {
                         self.viewer.flip_v = !self.viewer.flip_v;
                     }
-                    if tool_btn(ui, "▦", "透明棋盘格 (K)", self.viewer.checkerboard, &theme)
-                    {
+                    if icons::icon_button(
+                        ui,
+                        Icon::Checker,
+                        "透明棋盘格 (K)",
+                        self.viewer.checkerboard,
+                        &theme,
+                    ) {
                         self.viewer.checkerboard = !self.viewer.checkerboard;
                     }
                     ui.separator();
 
-                    if tool_btn(
+                    if icons::action_button(
                         ui,
-                        if self.slideshow {
-                            "■ 停止"
+                        Some(if self.slideshow {
+                            Icon::Stop
                         } else {
-                            "▶ 幻灯"
-                        },
+                            Icon::Play
+                        }),
+                        Some(if self.slideshow { "停止" } else { "幻灯" }),
                         "幻灯片播放 (Space)",
                         self.slideshow,
                         &theme,
+                        32.0,
                     ) {
                         self.slideshow = !self.slideshow;
                         self.slideshow_timer = 0.0;
@@ -792,9 +849,9 @@ impl ViewerApp {
                     let fav = self
                         .current_file()
                         .is_some_and(|f| self.config.is_favorite(&f.path));
-                    if tool_btn(
+                    if icons::icon_button(
                         ui,
-                        if fav { "★" } else { "☆" },
+                        Icon::Star { filled: fav },
                         "收藏 / 取消收藏 (Ctrl+F)",
                         fav,
                         &theme,
@@ -802,17 +859,23 @@ impl ViewerApp {
                         self.toggle_current_favorite();
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if tool_btn(ui, "?", "快捷键帮助 (F1)", false, &theme) {
+                        if icons::icon_button(ui, Icon::Help, "快捷键帮助 (F1)", false, &theme)
+                        {
                             self.show_shortcuts = true;
                         }
-                        if tool_btn(ui, "◧", "侧边栏 (Ctrl+B)", self.config.show_sidebar, &theme)
-                        {
+                        if icons::icon_button(
+                            ui,
+                            Icon::Sidebar,
+                            "侧边栏 (Ctrl+B)",
+                            self.config.show_sidebar,
+                            &theme,
+                        ) {
                             self.config.show_sidebar = !self.config.show_sidebar;
                             self.save_config();
                         }
-                        if tool_btn(
+                        if icons::icon_button(
                             ui,
-                            "◨",
+                            Icon::Info,
                             "信息面板 (Ctrl+I)",
                             self.config.show_info_panel,
                             &theme,
@@ -820,12 +883,12 @@ impl ViewerApp {
                             self.config.show_info_panel = !self.config.show_info_panel;
                             self.save_config();
                         }
-                        if tool_btn(ui, "⛶", "全屏 (F11)", false, &theme) {
+                        if icons::icon_button(ui, Icon::Fullscreen, "全屏 (F11)", false, &theme) {
                             self.want_fullscreen = true;
                         }
-                        if tool_btn(
+                        if icons::icon_button(
                             ui,
-                            if theme.dark { "☀" } else { "☾" },
+                            if theme.dark { Icon::Sun } else { Icon::Moon },
                             "深色 / 浅色主题 (Ctrl+T)",
                             false,
                             &theme,
@@ -845,21 +908,22 @@ impl ViewerApp {
     fn draw_sidebar(&mut self, ctx: &Context, ui: &mut egui::Ui) {
         let theme = self.theme.clone();
         egui::Panel::left("sidebar")
-            .default_size(244.0)
-            .min_size(190.0)
+            .default_size(248.0)
+            .min_size(200.0)
             .max_size(380.0)
             .resizable(true)
             .frame(
                 egui::Frame::new()
                     .fill(theme.surface)
-                    .inner_margin(egui::Margin::same(10))
-                    .stroke(egui::Stroke::new(1.0, theme.border)),
+                    .inner_margin(egui::Margin::same(12))
+                    .stroke(egui::Stroke::new(1.0, theme.border.gamma_multiply(0.75))),
             )
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new("目录与文件").size(13.0).strong());
+                    ui.label(egui::RichText::new("目录与文件").size(14.0).strong());
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if small_btn(ui, "⋯", "打开文件夹", &theme) {
+                        if icons::icon_button(ui, Icon::Ellipsis, "打开文件夹", false, &theme)
+                        {
                             self.pick_folder();
                         }
                     });
@@ -870,19 +934,17 @@ impl ViewerApp {
                         .size(11.0)
                         .color(theme.muted),
                 );
-                ui.add_space(4.0);
+                ui.add_space(12.0);
 
                 // Quick access: favorites & recent directories
                 ui.horizontal(|ui| {
                     let fav_active = self.favorites_only;
-                    if small_btn(
+                    if icons::small_action(
                         ui,
-                        if fav_active {
-                            "★ 收藏"
-                        } else {
-                            "☆ 收藏"
-                        },
+                        Some(Icon::Star { filled: fav_active }),
+                        "仅看收藏",
                         "仅显示收藏的图片",
+                        fav_active,
                         &theme,
                     ) {
                         self.favorites_only = !self.favorites_only;
@@ -890,16 +952,16 @@ impl ViewerApp {
                     if self.favorites_only {
                         ui.label(
                             egui::RichText::new(format!("{}", self.config.favorites.len()))
-                                .size(10.0)
+                                .size(11.0)
                                 .color(theme.accent),
                         );
                     }
                 });
                 if !self.config.recent_directories.is_empty() {
-                    ui.add_space(2.0);
+                    ui.add_space(12.0);
                     ui.label(
                         egui::RichText::new("最近目录")
-                            .size(10.0)
+                            .size(11.0)
                             .color(theme.muted),
                     );
                     for dir in self
@@ -914,28 +976,44 @@ impl ViewerApp {
                             .file_name()
                             .and_then(|s| s.to_str())
                             .unwrap_or(dir.to_str().unwrap_or(""));
-                        if ui
-                            .add(
-                                egui::Button::new(
-                                    egui::RichText::new(format!("▸ {name}")).size(11.0),
-                                )
-                                .frame(false)
-                                .corner_radius(4.0),
+                        let row = ui.add(
+                            egui::Button::new(
+                                egui::RichText::new(format!("   {}", truncate_str(name, 22)))
+                                    .size(12.0),
                             )
-                            .clicked()
-                        {
+                            .frame(false)
+                            .corner_radius(6.0),
+                        );
+                        let arrow = egui::Rect::from_min_size(
+                            row.rect.min + vec2(2.0, (row.rect.height() - 12.0) / 2.0),
+                            vec2(12.0, 12.0),
+                        );
+                        icons::paint(ui.painter(), Icon::ChevronRight, arrow, theme.muted);
+                        if row.clicked() {
                             self.open_directory(dir);
                         }
                     }
                 }
+                ui.add_space(12.0);
                 ui.separator();
+                ui.add_space(4.0);
 
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.filter_text)
-                        .hint_text("筛选文件名…")
-                        .font(egui::FontId::proportional(12.0))
-                        .desired_width(f32::INFINITY),
-                );
+                ui.horizontal(|ui| {
+                    let (icon_area, _) =
+                        ui.allocate_exact_size(vec2(16.0, 28.0), egui::Sense::hover());
+                    icons::paint(
+                        ui.painter(),
+                        Icon::Search,
+                        egui::Rect::from_center_size(icon_area.center(), vec2(14.0, 14.0)),
+                        theme.muted,
+                    );
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.filter_text)
+                            .hint_text("筛选文件名…")
+                            .font(egui::FontId::proportional(12.0))
+                            .desired_width(f32::INFINITY),
+                    );
+                });
                 ui.horizontal(|ui| {
                     let sort_label = match self.config.sort_key {
                         SortKey::Name => "名称",
@@ -943,13 +1021,16 @@ impl ViewerApp {
                         SortKey::Size => "大小",
                         SortKey::Type => "类型",
                     };
-                    if small_btn(
+                    if icons::small_action(
                         ui,
-                        &format!(
-                            "{sort_label} {}",
-                            if self.config.sort_desc { "↓" } else { "↑" }
-                        ),
+                        Some(if self.config.sort_desc {
+                            Icon::ArrowDown
+                        } else {
+                            Icon::ArrowUp
+                        }),
+                        sort_label,
                         "切换排序方式",
+                        false,
                         &theme,
                     ) {
                         self.config.sort_key = match self.config.sort_key {
@@ -962,14 +1043,14 @@ impl ViewerApp {
                         self.refresh_files();
                         self.save_config();
                     }
-                    if small_btn(
+                    if icons::small_action(
                         ui,
-                        if self.config.recursive {
-                            "☑ 递归"
-                        } else {
-                            "☐ 递归"
-                        },
+                        Some(Icon::Check {
+                            checked: self.config.recursive,
+                        }),
+                        "递归",
                         "包含子目录中的图片",
+                        self.config.recursive,
                         &theme,
                     ) {
                         self.config.recursive = !self.config.recursive;
@@ -977,6 +1058,7 @@ impl ViewerApp {
                         self.save_config();
                     }
                 });
+                ui.add_space(8.0);
                 ui.separator();
 
                 let filter = self.filter_text.to_lowercase();
@@ -993,34 +1075,37 @@ impl ViewerApp {
 
                 ui.label(
                     egui::RichText::new(format!("{} 张图片", entries.len()))
-                        .size(10.0)
+                        .size(11.0)
                         .color(theme.muted),
                 );
                 let scroll = egui::ScrollArea::vertical().auto_shrink([false, false]);
                 scroll.show(ui, |ui| {
                     for (idx, file) in entries {
                         let selected = self.index == Some(idx);
+                        let (row_rect, row_resp) = ui.allocate_exact_size(
+                            vec2(ui.available_width(), 48.0),
+                            egui::Sense::click(),
+                        );
                         let bg = if selected {
-                            theme.primary.gamma_multiply(0.22)
+                            theme
+                                .primary
+                                .gamma_multiply(if theme.dark { 0.22 } else { 0.14 })
+                        } else if row_resp.hovered() {
+                            theme.elevated
                         } else {
                             egui::Color32::TRANSPARENT
                         };
-                        let (row_rect, row_resp) = ui.allocate_exact_size(
-                            vec2(ui.available_width(), 50.0),
-                            egui::Sense::click(),
-                        );
-                        ui.painter().rect_filled(row_rect, 6.0, bg);
+                        ui.painter().rect_filled(row_rect, 8.0, bg);
                         if selected {
-                            ui.painter().rect_stroke(
-                                row_rect,
-                                6.0,
-                                egui::Stroke::new(1.0, theme.primary),
-                                egui::StrokeKind::Inside,
+                            ui.painter().rect_filled(
+                                egui::Rect::from_min_size(row_rect.min, vec2(3.0, 48.0)),
+                                1.5,
+                                theme.primary,
                             );
                         }
                         let thumb_rect = egui::Rect::from_min_max(
-                            egui::pos2(row_rect.min.x + 6.0, row_rect.min.y + 6.0),
-                            egui::pos2(row_rect.min.x + 42.0, row_rect.min.y + 44.0),
+                            egui::pos2(row_rect.min.x + 8.0, row_rect.min.y + 6.0),
+                            egui::pos2(row_rect.min.x + 44.0, row_rect.min.y + 42.0),
                         );
                         let ts = 40;
                         self.cache.request_thumb(&file.path, ts);
@@ -1029,31 +1114,38 @@ impl ViewerApp {
                             let tex = self.textures.get_or_create(ctx, &key, || (*thumb).clone());
                             paint_thumb(ui, &tex, thumb_rect);
                         } else {
-                            ui.painter().rect_filled(thumb_rect, 4.0, theme.elevated);
+                            ui.painter().rect_filled(thumb_rect, 6.0, theme.elevated);
                         }
-                        let fav_mark = if self.config.is_favorite(&file.path) {
-                            "★ "
-                        } else {
-                            ""
-                        };
                         ui.painter().text(
-                            row_rect.min + vec2(48.0, 8.0),
+                            row_rect.min + vec2(52.0, 9.0),
                             egui::Align2::LEFT_TOP,
-                            format!("{fav_mark}{}", truncate_str(&file.name, 26)),
+                            truncate_str(&file.name, 24),
                             egui::FontId::proportional(12.0),
                             theme.text,
                         );
                         ui.painter().text(
-                            row_rect.min + vec2(48.0, 28.0),
+                            row_rect.min + vec2(52.0, 28.0),
                             egui::Align2::LEFT_TOP,
                             format!(
                                 "{} · {}",
                                 file.ext.to_uppercase(),
                                 metadata::format_bytes(file.size)
                             ),
-                            egui::FontId::proportional(10.0),
+                            egui::FontId::proportional(11.0),
                             theme.muted,
                         );
+                        if self.config.is_favorite(&file.path) {
+                            let star = egui::Rect::from_min_size(
+                                egui::pos2(row_rect.max.x - 20.0, row_rect.min.y + 18.0),
+                                vec2(12.0, 12.0),
+                            );
+                            icons::paint(
+                                ui.painter(),
+                                Icon::Star { filled: true },
+                                star,
+                                theme.accent,
+                            );
+                        }
                         if row_resp.clicked() {
                             self.select_index(idx);
                             self.config.view_mode = ViewMode::Single;
@@ -1070,19 +1162,21 @@ impl ViewerApp {
     fn draw_info_panel(&mut self, _ctx: &Context, ui: &mut egui::Ui) {
         let theme = self.theme.clone();
         egui::Panel::right("info_panel")
-            .default_size(276.0)
-            .min_size(220.0)
+            .default_size(284.0)
+            .min_size(232.0)
             .max_size(400.0)
             .resizable(true)
             .frame(
                 egui::Frame::new()
                     .fill(theme.surface)
-                    .inner_margin(egui::Margin::same(10))
-                    .stroke(egui::Stroke::new(1.0, theme.border)),
+                    .inner_margin(egui::Margin::same(12))
+                    .stroke(egui::Stroke::new(1.0, theme.border.gamma_multiply(0.75))),
             )
             .show(ui, |ui| {
-                ui.label(egui::RichText::new("图片信息").size(13.0).strong());
+                ui.label(egui::RichText::new("图片信息").size(14.0).strong());
+                ui.add_space(4.0);
                 ui.separator();
+                ui.add_space(4.0);
                 let Some(file) = self.current_file().cloned() else {
                     ui.label(
                         egui::RichText::new("未选择图片")
@@ -1107,17 +1201,31 @@ impl ViewerApp {
                     .unwrap_or_default();
 
                 egui::ScrollArea::vertical().show(ui, |ui| {
-                    for (k, v) in &meta.entries {
+                    for (i, (k, v)) in meta.entries.iter().enumerate() {
                         ui.horizontal(|ui| {
                             ui.label(egui::RichText::new(k).size(11.0).color(theme.muted))
                                 .on_hover_cursor(egui::CursorIcon::Default);
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {
-                                    ui.label(egui::RichText::new(truncate_str(v, 30)).size(11.0));
+                                    ui.label(egui::RichText::new(truncate_str(v, 30)).size(12.0));
                                 },
                             );
                         });
+                        if i + 1 < meta.entries.len() {
+                            ui.add_space(2.0);
+                            ui.painter().line_segment(
+                                [
+                                    ui.cursor().min,
+                                    egui::pos2(
+                                        ui.cursor().min.x + ui.available_width(),
+                                        ui.cursor().min.y,
+                                    ),
+                                ],
+                                egui::Stroke::new(1.0, theme.border.gamma_multiply(0.55)),
+                            );
+                            ui.add_space(2.0);
+                        }
                     }
 
                     if let Some(decoded) = self.cache.full(&file.path) {
@@ -1134,43 +1242,83 @@ impl ViewerApp {
                             self.hist_cache = Some((file.path.clone(), fidx, h));
                         }
                         if let Some((_, _, h)) = &self.hist_cache {
-                            ui.add_space(8.0);
+                            ui.add_space(16.0);
                             ui.label(
                                 egui::RichText::new("RGB 直方图")
                                     .size(11.0)
                                     .color(theme.muted),
                             );
-                            h.paint(
-                                ui,
-                                86.0,
+                            ui.add_space(4.0);
+                            let (card, _) = ui.allocate_exact_size(
+                                vec2(ui.available_width(), 104.0),
+                                egui::Sense::hover(),
+                            );
+                            ui.painter().rect_filled(card, 8.0, theme.elevated);
+                            ui.painter().rect_stroke(
+                                card,
+                                8.0,
+                                egui::Stroke::new(1.0, theme.border),
+                                egui::StrokeKind::Inside,
+                            );
+                            h.paint_in(
+                                ui.painter(),
+                                card.shrink(8.0),
                                 (theme.hist_r, theme.hist_g, theme.hist_b),
-                                theme.bg,
+                                theme.elevated,
                             );
                         }
                     }
 
-                    ui.add_space(10.0);
-                    ui.label(egui::RichText::new("操作").size(11.0).color(theme.muted));
+                    ui.add_space(16.0);
+                    ui.label(egui::RichText::new("操作").size(12.0).strong());
+                    ui.add_space(4.0);
                     ui.horizontal_wrapped(|ui| {
-                        if small_btn(ui, "复制路径", "复制完整文件路径 (Ctrl+C)", &theme)
-                        {
+                        if icons::small_action(
+                            ui,
+                            None,
+                            "复制路径",
+                            "复制完整文件路径 (Ctrl+C)",
+                            false,
+                            &theme,
+                        ) {
                             self.copy_current_path();
                         }
-                        if small_btn(ui, "复制图像", "复制图像到剪贴板 (Ctrl+Shift+C)", &theme)
-                        {
+                        if icons::small_action(
+                            ui,
+                            None,
+                            "复制图像",
+                            "复制图像到剪贴板 (Ctrl+Shift+C)",
+                            false,
+                            &theme,
+                        ) {
                             self.copy_current_image();
                         }
-                        if small_btn(ui, "定位文件", "在资源管理器中显示 (Ctrl+E)", &theme)
-                        {
+                        if icons::small_action(
+                            ui,
+                            None,
+                            "定位文件",
+                            "在资源管理器中显示 (Ctrl+E)",
+                            false,
+                            &theme,
+                        ) {
                             self.reveal_current();
                         }
-                        if small_btn(ui, "另存为", "转换格式并导出", &theme) {
+                        if icons::small_action(ui, None, "另存为", "转换格式并导出", false, &theme)
+                        {
                             self.export_state = Some((self.index.unwrap_or(0), "png".into(), 92));
                         }
-                        if small_btn(ui, "重命名", "重命名文件 (F2)", &theme) {
+                        if icons::small_action(ui, None, "重命名", "重命名文件 (F2)", false, &theme)
+                        {
                             self.rename_state = Some((self.index.unwrap_or(0), file.name.clone()));
                         }
-                        if small_btn(ui, "删除", "移至回收站 (Delete)", &theme) {
+                        if icons::small_action(
+                            ui,
+                            None,
+                            "移至回收站",
+                            "可从回收站还原 (Delete)",
+                            false,
+                            &theme,
+                        ) {
                             self.show_delete_confirm = true;
                         }
                     });
@@ -1197,35 +1345,83 @@ impl ViewerApp {
     fn draw_empty_state(&mut self, ui: &mut egui::Ui) {
         let theme = self.theme.clone();
         ui.vertical_centered(|ui| {
-            ui.add_space(90.0);
-            ui.label(egui::RichText::new("◈").size(56.0).color(theme.accent));
-            ui.add_space(12.0);
-            ui.label(egui::RichText::new("把图片拖进来，或打开一个文件夹").size(18.0).strong());
+            ui.add_space(84.0);
+            let (area, _) = ui.allocate_exact_size(vec2(96.0, 96.0), egui::Sense::hover());
+            icons::paint(
+                ui.painter(),
+                Icon::Brand,
+                area.shrink(12.0),
+                theme.primary.gamma_multiply(0.85),
+            );
+            ui.add_space(20.0);
+            ui.label(
+                egui::RichText::new("把图片拖进来，或打开一个文件夹")
+                    .size(18.0)
+                    .strong(),
+            );
             ui.add_space(8.0);
-            ui.label(egui::RichText::new("支持 JPG · PNG · GIF 动画 · WebP · BMP · TIFF · ICO · TGA · QOI · EXR · HDR 等").size(12.0).color(theme.muted));
-            ui.add_space(18.0);
-            if ui.add(egui::Button::new("打开图片").corner_radius(8.0)).clicked() { self.pick_files(); }
-            ui.add_space(8.0);
-            if ui.add(egui::Button::new("打开文件夹").corner_radius(8.0)).clicked() { self.pick_folder(); }
-            ui.add_space(26.0);
-            ui.label(egui::RichText::new("← / → 切换  ·  滚轮缩放  ·  拖动平移  ·  空格幻灯片  ·  F1 快捷键").size(11.0).color(theme.muted));
+            ui.label(
+                egui::RichText::new(
+                    "支持 JPG · PNG · GIF 动画 · WebP · BMP · TIFF · ICO · TGA · QOI · EXR · HDR 等",
+                )
+                .size(12.0)
+                .color(theme.muted),
+            );
+            ui.add_space(24.0);
+            ui.horizontal(|ui| {
+                let primary = egui::Button::new(
+                    egui::RichText::new("打开图片")
+                        .size(13.0)
+                        .color(theme.on_primary),
+                )
+                .fill(theme.primary)
+                .stroke(egui::Stroke::new(1.0, theme.primary))
+                .corner_radius(8.0)
+                .min_size(vec2(120.0, 40.0));
+                if ui.add(primary).clicked() {
+                    self.pick_files();
+                }
+                ui.add_space(8.0);
+                if icons::action_button(
+                    ui,
+                    Some(Icon::Folder),
+                    Some("打开文件夹"),
+                    "",
+                    false,
+                    &theme,
+                    40.0,
+                ) {
+                    self.pick_folder();
+                }
+            });
+            ui.add_space(32.0);
+            ui.label(
+                egui::RichText::new(
+                    "← / → 切换  ·  滚轮缩放  ·  拖动平移  ·  空格幻灯片  ·  F1 快捷键",
+                )
+                .size(11.0)
+                .color(theme.muted),
+            );
         });
     }
 
     fn draw_grid(&mut self, ctx: &Context, ui: &mut egui::Ui) {
         let theme = self.theme.clone();
         let ts = self.grid_thumb_size;
-        let cell = ts as f32 + 24.0;
+        let cell = ts as f32 + 28.0;
         let avail = ui.available_size();
         let cols = ((avail.x / cell).floor() as usize).clamp(1, 12);
         let rows = self.files.len().div_ceil(cols);
-        let row_h = ts as f32 + 54.0;
+        let row_h = ts as f32 + 64.0;
+        let pad = 12.0;
 
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
             .show(ui, |ui| {
+                ui.add_space(4.0);
                 for row in 0..rows {
                     ui.horizontal(|ui| {
+                        ui.add_space(4.0);
                         for col in 0..cols {
                             let idx = row * cols + col;
                             if idx >= self.files.len() {
@@ -1234,21 +1430,26 @@ impl ViewerApp {
                             let file = self.files[idx].clone();
                             let selected = self.index == Some(idx);
                             let (rect, resp) = ui.allocate_exact_size(
-                                vec2(cell - 12.0, row_h),
+                                vec2(cell - 16.0, row_h),
                                 egui::Sense::click(),
                             );
+                            let hovered = resp.hovered();
                             let bg = if selected {
-                                theme.primary.gamma_multiply(0.16)
+                                theme
+                                    .primary
+                                    .gamma_multiply(if theme.dark { 0.18 } else { 0.12 })
+                            } else if hovered {
+                                theme.elevated
                             } else {
                                 theme.surface
                             };
-                            ui.painter().rect_filled(rect, 10.0, bg);
+                            ui.painter().rect_filled(rect, 12.0, bg);
                             ui.painter().rect_stroke(
                                 rect,
-                                10.0,
+                                12.0,
                                 egui::Stroke::new(
                                     if selected { 2.0 } else { 1.0 },
-                                    if selected {
+                                    if selected || hovered {
                                         theme.primary
                                     } else {
                                         theme.border
@@ -1257,13 +1458,10 @@ impl ViewerApp {
                                 egui::StrokeKind::Inside,
                             );
                             let thumb_rect = egui::Rect::from_min_max(
-                                egui::pos2(rect.min.x + 10.0, rect.min.y + 8.0),
-                                egui::pos2(
-                                    rect.max.x - 10.0,
-                                    rect.max.y - (row_h - ts as f32 - 8.0),
-                                ),
+                                egui::pos2(rect.min.x + pad, rect.min.y + pad),
+                                egui::pos2(rect.max.x - pad, rect.min.y + pad + ts as f32),
                             );
-                            ui.painter().rect_filled(thumb_rect, 6.0, theme.bg);
+                            ui.painter().rect_filled(thumb_rect, 8.0, theme.bg);
                             self.cache.request_thumb(&file.path, ts);
                             if let Some(thumb) = self.cache.thumb(&file.path, ts) {
                                 let key = format!("g:{}:{}", file.path.display(), ts);
@@ -1271,35 +1469,39 @@ impl ViewerApp {
                                     self.textures.get_or_create(ctx, &key, || (*thumb).clone());
                                 paint_thumb(ui, &tex, thumb_rect);
                             }
+                            if self.config.is_favorite(&file.path) {
+                                let star = egui::Rect::from_min_size(
+                                    egui::pos2(thumb_rect.max.x - 20.0, thumb_rect.min.y + 6.0),
+                                    vec2(14.0, 14.0),
+                                );
+                                icons::paint(
+                                    ui.painter(),
+                                    Icon::Star { filled: true },
+                                    star,
+                                    theme.accent,
+                                );
+                            }
                             ui.painter().text(
-                                rect.min + vec2(10.0, ts as f32 + 14.0),
+                                rect.min + vec2(12.0, ts as f32 + 20.0),
                                 egui::Align2::LEFT_TOP,
                                 truncate_str(&file.name, (ts / 9).max(12) as usize),
-                                egui::FontId::proportional(11.5),
+                                egui::FontId::proportional(12.0),
                                 theme.text,
                             );
                             ui.painter().text(
-                                rect.min + vec2(10.0, ts as f32 + 31.0),
+                                rect.min + vec2(12.0, ts as f32 + 40.0),
                                 egui::Align2::LEFT_TOP,
                                 format!(
                                     "{} · {}",
                                     file.ext.to_uppercase(),
                                     metadata::format_bytes(file.size)
                                 ),
-                                egui::FontId::proportional(10.0),
+                                egui::FontId::proportional(11.0),
                                 theme.muted,
                             );
                             if resp.clicked() {
                                 self.select_index(idx);
                                 self.config.view_mode = ViewMode::Single;
-                            }
-                            if resp.hovered() {
-                                ui.painter().rect_stroke(
-                                    rect,
-                                    10.0,
-                                    egui::Stroke::new(1.5, theme.primary),
-                                    egui::StrokeKind::Inside,
-                                );
                             }
                         }
                     });
@@ -1316,14 +1518,19 @@ impl ViewerApp {
             if let Some(err) = self.cache.error(&file.path).map(|s| s.to_string()) {
                 ui.centered_and_justified(|ui| {
                     ui.vertical_centered(|ui| {
+                        let (area, _) =
+                            ui.allocate_exact_size(vec2(44.0, 44.0), egui::Sense::hover());
+                        icons::paint(ui.painter(), Icon::Warning, area.shrink(8.0), theme.danger);
+                        ui.add_space(8.0);
                         ui.label(
-                            egui::RichText::new("⚠ 无法打开图片")
-                                .size(18.0)
+                            egui::RichText::new("无法打开图片")
+                                .size(16.0)
+                                .strong()
                                 .color(theme.danger),
                         );
                         ui.add_space(8.0);
                         ui.label(egui::RichText::new(truncate_str(&file.name, 60)).size(13.0));
-                        ui.add_space(6.0);
+                        ui.add_space(4.0);
                         ui.label(egui::RichText::new(err).size(11.0).color(theme.muted));
                     });
                 });
@@ -1393,17 +1600,21 @@ impl ViewerApp {
     fn draw_status_bar(&mut self, ctx: &Context, ui: &mut egui::Ui) {
         let theme = self.theme.clone();
         egui::Panel::bottom("status")
-            .exact_size(28.0)
+            .exact_size(32.0)
             .frame(
                 egui::Frame::new()
                     .fill(theme.surface)
-                    .inner_margin(egui::Margin::symmetric(10, 4))
-                    .stroke(egui::Stroke::new(1.0, theme.border)),
+                    .inner_margin(egui::Margin::symmetric(12, 6))
+                    .stroke(egui::Stroke::new(1.0, theme.border.gamma_multiply(0.75))),
             )
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     if let Some(file) = self.current_file() {
-                        ui.label(egui::RichText::new(truncate_str(&file.name, 48)).size(11.0));
+                        ui.label(
+                            egui::RichText::new(truncate_str(&file.name, 48))
+                                .size(12.0)
+                                .strong(),
+                        );
                         ui.separator();
                         let dims = self
                             .current_dims()
@@ -1415,14 +1626,14 @@ impl ViewerApp {
                                 file.ext.to_uppercase(),
                                 metadata::format_bytes(file.size)
                             ))
-                            .size(11.0)
+                            .size(12.0)
                             .color(theme.muted),
                         );
                         if let Some(decoded) = self.cache.full(&file.path) {
                             if decoded.animated {
                                 ui.label(
                                     egui::RichText::new(format!("GIF {} 帧", decoded.frames.len()))
-                                        .size(11.0)
+                                        .size(12.0)
                                         .color(theme.accent),
                                 );
                             }
@@ -1434,21 +1645,21 @@ impl ViewerApp {
                             if self.slideshow {
                                 ui.label(
                                     egui::RichText::new(format!(
-                                        "▶ 幻灯 {:.0}s",
+                                        "幻灯片 {:.0}s",
                                         self.config.slideshow_interval_secs
                                     ))
-                                    .size(11.0)
+                                    .size(12.0)
                                     .color(theme.accent),
                                 );
                             }
                             ui.label(
                                 egui::RichText::new(format!("{zoom:.0}%"))
-                                    .size(11.0)
+                                    .size(12.0)
                                     .color(theme.muted),
                             );
                             ui.label(
                                 egui::RichText::new(format!("旋转 {}°", self.viewer.rotation * 90))
-                                    .size(11.0)
+                                    .size(12.0)
                                     .color(theme.muted),
                             );
                             ui.label(
@@ -1457,14 +1668,14 @@ impl ViewerApp {
                                     self.index.map(|i| i + 1).unwrap_or(0),
                                     self.files.len()
                                 ))
-                                .size(11.0)
+                                .size(12.0)
                                 .color(theme.muted),
                             );
                         });
                     } else {
                         ui.label(
                             egui::RichText::new("就绪  ·  拖入图片开始浏览")
-                                .size(11.0)
+                                .size(12.0)
                                 .color(theme.muted),
                         );
                     }
@@ -1483,23 +1694,43 @@ impl ViewerApp {
                 .frame(dialog_frame(&theme))
                 .show(ctx, |ui| {
                     let name = self.current_file().map(|f| f.name.as_str()).unwrap_or("");
-                    ui.label(format!("确定把「{name}」移至回收站吗？"));
-                    ui.add_space(6.0);
+                    ui.label(
+                        egui::RichText::new(format!("确定把「{name}」移至回收站吗？")).size(13.0),
+                    );
+                    ui.add_space(8.0);
                     ui.label(
                         egui::RichText::new("可从 Windows 回收站还原。")
                             .size(11.0)
                             .color(theme.muted),
                     );
-                    ui.add_space(10.0);
-                    ui.horizontal(|ui| {
-                        if ui.button("取消").clicked() {
-                            self.show_delete_confirm = false;
-                        }
+                    ui.add_space(16.0);
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui
-                            .add(egui::Button::new("移至回收站").fill(theme.danger))
+                            .add(
+                                egui::Button::new(
+                                    egui::RichText::new("移至回收站")
+                                        .size(12.0)
+                                        .color(egui::Color32::WHITE),
+                                )
+                                .fill(theme.danger)
+                                .stroke(egui::Stroke::new(1.0, theme.danger))
+                                .corner_radius(8.0)
+                                .min_size(vec2(100.0, 34.0)),
+                            )
                             .clicked()
                         {
                             self.delete_current();
+                        }
+                        ui.add_space(8.0);
+                        if ui
+                            .add(
+                                egui::Button::new("取消")
+                                    .corner_radius(8.0)
+                                    .min_size(vec2(72.0, 34.0)),
+                            )
+                            .clicked()
+                        {
+                            self.show_delete_confirm = false;
                         }
                     });
                 });
@@ -1526,13 +1757,14 @@ impl ViewerApp {
                     if ui.input(|i| i.key_pressed(Key::Escape)) {
                         cancel = true;
                     }
-                    ui.add_space(10.0);
-                    ui.horizontal(|ui| {
-                        if ui.button("取消").clicked() {
-                            cancel = true;
-                        }
-                        if ui.button("确定").clicked() {
+                    ui.add_space(16.0);
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if dialog_button(ui, "确定", true, &theme) {
                             commit = true;
+                        }
+                        ui.add_space(8.0);
+                        if dialog_button(ui, "取消", false, &theme) {
+                            cancel = true;
                         }
                     });
                     resp.request_focus();
@@ -1571,13 +1803,14 @@ impl ViewerApp {
                             ui.add(egui::Slider::new(quality, 40..=100));
                         });
                     }
-                    ui.add_space(12.0);
-                    ui.horizontal(|ui| {
-                        if ui.button("取消").clicked() {
-                            cancel = true;
-                        }
-                        if ui.button("选择保存位置…").clicked() {
+                    ui.add_space(16.0);
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if dialog_button(ui, "选择保存位置…", true, &theme) {
                             commit = true;
+                        }
+                        ui.add_space(8.0);
+                        if dialog_button(ui, "取消", false, &theme) {
+                            cancel = true;
                         }
                     });
                 });
@@ -1621,10 +1854,12 @@ impl ViewerApp {
                                 ui.end_row();
                             }
                         });
-                    ui.add_space(8.0);
-                    if ui.button("知道了").clicked() {
-                        self.show_shortcuts = false;
-                    }
+                    ui.add_space(16.0);
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if dialog_button(ui, "知道了", true, &theme) {
+                            self.show_shortcuts = false;
+                        }
+                    });
                 });
         }
     }
@@ -1658,35 +1893,24 @@ impl ViewerApp {
     }
 }
 
-fn tool_btn(ui: &mut egui::Ui, label: &str, tooltip: &str, active: bool, theme: &Theme) -> bool {
-    let btn = egui::Button::new(egui::RichText::new(label).size(12.0).color(if active {
+fn dialog_button(ui: &mut egui::Ui, label: &str, primary: bool, theme: &Theme) -> bool {
+    let btn = egui::Button::new(egui::RichText::new(label).size(12.0).color(if primary {
         theme.on_primary
     } else {
         theme.text
     }))
-    .fill(if active {
+    .fill(if primary {
         theme.primary
     } else {
         theme.elevated
     })
     .stroke(egui::Stroke::new(
         1.0,
-        if active { theme.primary } else { theme.border },
+        if primary { theme.primary } else { theme.border },
     ))
     .corner_radius(8.0)
-    .min_size(vec2(30.0, 28.0));
-    ui.add(btn).on_hover_text(tooltip).clicked()
-}
-
-fn small_btn(ui: &mut egui::Ui, label: &str, tooltip: &str, theme: &Theme) -> bool {
-    ui.add(
-        egui::Button::new(egui::RichText::new(label).size(11.0))
-            .fill(theme.elevated)
-            .stroke(egui::Stroke::new(1.0, theme.border))
-            .corner_radius(6.0),
-    )
-    .on_hover_text(tooltip)
-    .clicked()
+    .min_size(vec2(84.0, 34.0));
+    ui.add(btn).clicked()
 }
 
 fn dialog_frame(theme: &Theme) -> egui::Frame {
