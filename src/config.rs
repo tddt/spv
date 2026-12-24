@@ -9,6 +9,89 @@ pub enum ThemeMode {
     System,
 }
 
+/// Eight hand-tuned palettes from the project's `color-system` skill
+/// (`signature-themes.md`), each with light and dark roles.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum Palette {
+    /// s1 海盐汽水 — 正午泳池，一颗橘子浮在水面
+    SeaSalt,
+    /// s2 落日熔金 — 海平线上最后十分钟
+    SunsetGold,
+    /// s3 雾中鸢尾 — 清晨花瓣上的薄雾
+    MistIris,
+    /// s4 山野抹茶 — 雨后茶山
+    Matcha,
+    /// s5 朱砂宣纸 — 宣纸上的一方朱印
+    Cinnabar,
+    /// s6 午夜霓虹 — 雨夜便利店的招牌
+    MidnightNeon,
+    /// s7 深海极光 — 极夜里的一道绿光
+    #[default]
+    DeepAurora,
+    /// s8 奶油莓果 — 刚切开的无花果蛋糕
+    CreamBerry,
+}
+
+impl Palette {
+    pub const ALL: [Palette; 8] = [
+        Palette::SeaSalt,
+        Palette::SunsetGold,
+        Palette::MistIris,
+        Palette::Matcha,
+        Palette::Cinnabar,
+        Palette::MidnightNeon,
+        Palette::DeepAurora,
+        Palette::CreamBerry,
+    ];
+
+    pub fn index(self) -> usize {
+        Self::ALL.iter().position(|&p| p == self).unwrap_or(0)
+    }
+
+    pub fn next(self) -> Self {
+        Self::ALL[(self.index() + 1) % Self::ALL.len()]
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Palette::SeaSalt => "海盐汽水",
+            Palette::SunsetGold => "落日熔金",
+            Palette::MistIris => "雾中鸢尾",
+            Palette::Matcha => "山野抹茶",
+            Palette::Cinnabar => "朱砂宣纸",
+            Palette::MidnightNeon => "午夜霓虹",
+            Palette::DeepAurora => "深海极光",
+            Palette::CreamBerry => "奶油莓果",
+        }
+    }
+
+    pub fn code(self) -> &'static str {
+        match self {
+            Palette::SeaSalt => "S1",
+            Palette::SunsetGold => "S2",
+            Palette::MistIris => "S3",
+            Palette::Matcha => "S4",
+            Palette::Cinnabar => "S5",
+            Palette::MidnightNeon => "S6",
+            Palette::DeepAurora => "S7",
+            Palette::CreamBerry => "S8",
+        }
+    }
+
+    pub fn mood(self) -> &'static str {
+        match self {
+            Palette::SeaSalt => "正午泳池 · 清醒轻盈",
+            Palette::SunsetGold => "海平线最后十分钟 · 温暖外向",
+            Palette::MistIris => "花瓣薄雾 · 柔和创作",
+            Palette::Matcha => "雨后茶山 · 安静专注",
+            Palette::Cinnabar => "宣纸朱印 · 沉静克制",
+            Palette::MidnightNeon => "雨夜霓虹 · 鲜明潮流",
+            Palette::DeepAurora => "极夜绿光 · 理性沉稳",
+            Palette::CreamBerry => "无花果蛋糕 · 温润柔和",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum SortKey {
     #[default]
@@ -29,6 +112,7 @@ pub enum ViewMode {
 #[serde(default)]
 pub struct Config {
     pub theme: ThemeMode,
+    pub palette: Palette,
     pub view_mode: ViewMode,
     pub recursive: bool,
     pub sort_key: SortKey,
@@ -47,6 +131,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             theme: ThemeMode::Dark,
+            palette: Palette::default(),
             view_mode: ViewMode::Single,
             recursive: false,
             sort_key: SortKey::Name,
@@ -114,5 +199,25 @@ impl Config {
 
     pub fn is_favorite(&self, path: &PathBuf) -> bool {
         self.favorites.contains(path)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn config_path_resolves() {
+        let p = Config::path().expect("config dir should resolve");
+        eprintln!("CONFIG_PATH = {}", p.display());
+        assert!(p.to_string_lossy().contains("picture_viewer"));
+    }
+
+    #[test]
+    fn config_serializes() {
+        let text = toml::to_string_pretty(&Config::default()).expect("serialize config");
+        assert!(text.contains("palette"));
+        let loaded: Config = toml::from_str(&text).expect("deserialize config");
+        assert_eq!(loaded.palette, Palette::DeepAurora);
     }
 }

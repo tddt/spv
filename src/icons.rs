@@ -34,6 +34,7 @@ pub enum Icon {
     Fullscreen,
     Sun,
     Moon,
+    Palette,
     Ellipsis,
     Search,
     Check { checked: bool },
@@ -119,10 +120,11 @@ impl Canvas<'_> {
     }
 
     fn star(&self, filled: bool) {
-        let cx = 0.5;
-        let cy = 0.52;
-        let outer = 0.42;
-        let inner = 0.18;
+        // Authored on the same 0..16 grid as every other icon.
+        let cx = 8.0;
+        let cy = 8.4;
+        let outer = 6.3;
+        let inner = 2.75;
         let mut pts = Vec::with_capacity(10);
         for i in 0..10 {
             let a = (-90.0 + i as f32 * 36.0).to_radians();
@@ -131,12 +133,8 @@ impl Canvas<'_> {
         }
         if filled {
             // Decompose the concave star into 10 convex triangles around its center.
-            for i in 0..5 {
-                let o1 = pts[i * 2];
-                let m = pts[i * 2 + 1];
-                let o2 = pts[(i * 2 + 2) % 10];
-                self.triangle([(cx, cy), o1, m], true);
-                self.triangle([(cx, cy), m, o2], true);
+            for i in 0..10 {
+                self.triangle([(cx, cy), pts[i], pts[(i + 1) % 10]], true);
             }
         }
         for i in 0..10 {
@@ -200,13 +198,15 @@ pub fn paint(painter: &Painter, icon: Icon, rect: Rect, color: Color32) {
             c.line(&[(6.8, 6.5), (5.4, 8.0), (6.8, 9.5)]);
             c.line(&[(9.2, 6.5), (10.6, 8.0), (9.2, 9.5)]);
         }
+        // Screen coordinates: increasing angle = clockwise.
+        // A 270-degree arc leaves the arrow corner in the upper quadrant.
         Icon::RotateCcw => {
-            c.arc((8.0, 8.0), 5.0, 35.0, 320.0, 20);
-            c.line(&[(2.8, 6.2), (2.6, 2.6), (6.2, 2.9)]);
+            c.arc((8.0, 8.0), 5.0, 180.0, -90.0, 28);
+            c.line(&[(2.6, 6.0), (2.6, 2.6), (6.0, 2.6)]);
         }
         Icon::RotateCw => {
-            c.arc((8.0, 8.0), 5.0, 220.0, 145.0, 20);
-            c.line(&[(13.2, 6.2), (13.4, 2.6), (9.8, 2.9)]);
+            c.arc((8.0, 8.0), 5.0, 0.0, 270.0, 28);
+            c.line(&[(10.0, 2.6), (13.4, 2.6), (13.4, 6.0)]);
         }
         Icon::FlipH => {
             c.seg((8.0, 2.0), (8.0, 14.0));
@@ -263,6 +263,14 @@ pub fn paint(painter: &Painter, icon: Icon, rect: Rect, color: Color32) {
         Icon::Moon => {
             c.arc((9.0, 8.0), 5.6, 62.0, 298.0, 22);
             c.arc((12.4, 8.0), 6.2, 245.0, 115.0, 22);
+        }
+        Icon::Palette => {
+            c.circle((8.0, 8.0), 6.0);
+            c.disc((5.4, 6.2), 1.0);
+            c.disc((8.2, 4.9), 1.0);
+            c.disc((10.8, 6.2), 1.0);
+            c.disc((5.8, 9.8), 1.0);
+            c.circle((10.2, 10.2), 1.35);
         }
         Icon::Ellipsis => {
             c.disc((3.4, 8.0), 1.5);

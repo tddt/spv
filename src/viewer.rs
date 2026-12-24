@@ -189,13 +189,43 @@ pub fn show(
         egui::StrokeKind::Inside,
     );
 
-    // Wheel zoom anchored at cursor.
-    let scroll = ctx.input(|i| i.smooth_scroll_delta.y);
-    if scroll != 0.0 && rect.contains(ctx.input(|i| i.pointer.hover_pos().unwrap_or_default())) {
-        if let Some(pos) = ctx.input(|i| i.pointer.hover_pos()) {
-            let factor = (1.15f32).powf(-scroll / 100.0);
-            state.zoom_by(factor, pos - rect.center(), avail, img_w, img_h);
-            out.interacted = true;
+    // egui reports downward wheel rotation as a negative delta.y, and converts
+    // Ctrl + wheel into `zoom_delta` (> 1 = wheel up, < 1 = wheel down) while
+    // clearing `smooth_scroll_delta` (InputOptions::zoom_modifier = COMMAND).
+    // Ctrl + wheel zooms anchored at cursor; plain wheel switches images.
+    let hover_in_view = ctx
+        .input(|i| i.pointer.hover_pos())
+        .is_some_and(|pos| rect.contains(pos));
+    if hover_in_view {
+        let zoom_delta = ctx.input(|i| i.zoom_delta());
+        let ctrl = ctx.input(|i| i.modifiers.ctrl || i.modifiers.command);
+        if ctrl || zoom_delta != 1.0 {
+            if zoom_delta != 1.0 {
+                if let Some(pos) = ctx.input(|i| i.pointer.hover_pos()) {
+                    state.zoom_by(zoom_delta, pos - rect.center(), avail, img_w, img_h);
+                    out.interacted = true;
+                }
+            }
+        } else {
+            // Discrete wheel events so one notch equals exactly one image.
+            let step: f32 = ctx.input(|i| {
+                i.events
+                    .iter()
+                    .filter_map(|e| match e {
+                        egui::Event::MouseWheel { delta, .. } => Some(delta.y),
+                        _ => None,
+                    })
+                    .sum()
+            });
+            if step < 0.0 {
+                out.want_next = true;
+            } else if step > 0.0 {
+                out.want_prev = true;
+            }
+            if step != 0.0 {
+                out.interacted = true;
+                ctx.input_mut(|i| i.smooth_scroll_delta = Vec2::ZERO);
+            }
         }
     }
 

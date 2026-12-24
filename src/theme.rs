@@ -1,13 +1,176 @@
 use egui::{Color32, Context, FontData, FontDefinitions, FontFamily, Visuals};
 
-use crate::config::ThemeMode;
+use crate::config::{Palette, ThemeMode};
 
-/// "暗房 / Darkroom": the image is the only protagonist.
-/// Cool blue-tinted neutrals, restrained steel-blue identity, amber accent.
+/// Semantic roles for one palette/mode, sourced verbatim from the project's
+/// `color-system` skill (`signature-themes.md`).
+struct PaletteColors {
+    bg: &'static str,
+    surface: &'static str,
+    text: &'static str,
+    muted: &'static str,
+    primary: &'static str,
+    on_primary: &'static str,
+    /// Decorative accent: graphics only (never text; some pop colors are < 4.5:1).
+    pop: &'static str,
+}
+
+fn palette_colors(palette: Palette, dark: bool) -> PaletteColors {
+    match (palette, dark) {
+        (Palette::SeaSalt, false) => PaletteColors {
+            bg: "#EEF8F7",
+            surface: "#FFFFFF",
+            text: "#0B3438",
+            muted: "#47696C",
+            primary: "#00707A",
+            on_primary: "#FFFFFF",
+            pop: "#FF7A45",
+        },
+        (Palette::SeaSalt, true) => PaletteColors {
+            bg: "#08191C",
+            surface: "#10262A",
+            text: "#E8F7F6",
+            muted: "#97B9BB",
+            primary: "#5FD4DA",
+            on_primary: "#03282C",
+            pop: "#FF7A45",
+        },
+        (Palette::SunsetGold, false) => PaletteColors {
+            bg: "#FFF5EE",
+            surface: "#FFFFFF",
+            text: "#3A1620",
+            muted: "#80565C",
+            primary: "#B8324F",
+            on_primary: "#FFFFFF",
+            pop: "#5B2A86",
+        },
+        (Palette::SunsetGold, true) => PaletteColors {
+            bg: "#1C0E13",
+            surface: "#2A161D",
+            text: "#FFEDE6",
+            muted: "#CFA6A8",
+            primary: "#FF8FA3",
+            on_primary: "#3A0815",
+            pop: "#5B2A86",
+        },
+        (Palette::MistIris, false) => PaletteColors {
+            bg: "#F5F2FC",
+            surface: "#FFFFFF",
+            text: "#261E45",
+            muted: "#645C85",
+            primary: "#5A45B8",
+            on_primary: "#FFFFFF",
+            pop: "#FFC857",
+        },
+        (Palette::MistIris, true) => PaletteColors {
+            bg: "#141026",
+            surface: "#1F1938",
+            text: "#F0ECFF",
+            muted: "#ACA3CE",
+            primary: "#B7A6FF",
+            on_primary: "#1C1148",
+            pop: "#FFC857",
+        },
+        (Palette::Matcha, false) => PaletteColors {
+            bg: "#F3F6EA",
+            surface: "#FDFFF8",
+            text: "#1F2E1B",
+            muted: "#566450",
+            primary: "#3F6B2E",
+            on_primary: "#FFFFFF",
+            pop: "#E8735A",
+        },
+        (Palette::Matcha, true) => PaletteColors {
+            bg: "#10180E",
+            surface: "#1A2517",
+            text: "#EEF5E4",
+            muted: "#A6B59C",
+            primary: "#A8D58A",
+            on_primary: "#142A0C",
+            pop: "#E8735A",
+        },
+        (Palette::Cinnabar, false) => PaletteColors {
+            bg: "#F6F2EA",
+            surface: "#FFFDF8",
+            text: "#1C1B1A",
+            muted: "#66605A",
+            primary: "#B03A2E",
+            on_primary: "#FFFFFF",
+            pop: "#D9483B",
+        },
+        (Palette::Cinnabar, true) => PaletteColors {
+            bg: "#161514",
+            surface: "#21201E",
+            text: "#F4EFE5",
+            muted: "#ADA69B",
+            primary: "#E8705F",
+            on_primary: "#2B0703",
+            pop: "#D9483B",
+        },
+        (Palette::MidnightNeon, false) => PaletteColors {
+            bg: "#F7F5FF",
+            surface: "#FFFFFF",
+            text: "#1D1840",
+            muted: "#5E5885",
+            primary: "#5326C9",
+            on_primary: "#FFFFFF",
+            pop: "#FF4FA3",
+        },
+        (Palette::MidnightNeon, true) => PaletteColors {
+            bg: "#100E1C",
+            surface: "#1B1830",
+            text: "#F4F1FF",
+            muted: "#ABA4CC",
+            primary: "#C6F24E",
+            on_primary: "#14170A",
+            pop: "#FF4FA3",
+        },
+        (Palette::DeepAurora, false) => PaletteColors {
+            bg: "#EFF8F8",
+            surface: "#FFFFFF",
+            text: "#0A2430",
+            muted: "#476673",
+            primary: "#0B6F62",
+            on_primary: "#FFFFFF",
+            pop: "#8C7CFF",
+        },
+        (Palette::DeepAurora, true) => PaletteColors {
+            bg: "#08141F",
+            surface: "#10202E",
+            text: "#EAF6F8",
+            muted: "#93AEBB",
+            primary: "#4FE0C0",
+            on_primary: "#04201A",
+            pop: "#8C7CFF",
+        },
+        (Palette::CreamBerry, false) => PaletteColors {
+            bg: "#FFF6F1",
+            surface: "#FFFFFF",
+            text: "#3D1830",
+            muted: "#7D5670",
+            primary: "#9C2769",
+            on_primary: "#FFFFFF",
+            pop: "#4F7D4A",
+        },
+        (Palette::CreamBerry, true) => PaletteColors {
+            bg: "#1D0E18",
+            surface: "#2B1624",
+            text: "#FFEDF5",
+            muted: "#CBA3BA",
+            primary: "#FF8CC6",
+            on_primary: "#3B0524",
+            pop: "#4F7D4A",
+        },
+    }
+}
+
+/// Semantic theme roles for a color-system palette, with light/dark mode.
+/// Neutral surfaces inherit the palette's hue (never dead gray / pure black).
 /// Professional desktop tool radii: 8-12px.
 #[derive(Clone)]
 pub struct Theme {
     pub dark: bool,
+    pub palette: Palette,
     pub bg: Color32,
     pub surface: Color32,
     pub elevated: Color32,
@@ -15,7 +178,10 @@ pub struct Theme {
     pub muted: Color32,
     pub primary: Color32,
     pub on_primary: Color32,
+    /// Text-safe emphasis color (same as primary, >= 4.5:1 on bg in every palette).
     pub accent: Color32,
+    /// Decorative pop color: graphics only, never text.
+    pub pop: Color32,
     pub border: Color32,
     pub danger: Color32,
     pub success: Color32,
@@ -25,52 +191,56 @@ pub struct Theme {
 }
 
 impl Theme {
-    pub fn from_mode(mode: ThemeMode, system_dark: bool) -> Self {
+    pub fn from_mode(mode: ThemeMode, palette: Palette, system_dark: bool) -> Self {
         let dark = match mode {
             ThemeMode::Dark => true,
             ThemeMode::Light => false,
             ThemeMode::System => system_dark,
         };
-        if dark { Self::dark() } else { Self::light() }
-    }
+        let c = palette_colors(palette, dark);
+        let bg = hex(c.bg);
+        let surface = hex(c.surface);
+        let text = hex(c.text);
+        let primary = hex(c.primary);
 
-    pub fn dark() -> Self {
-        Self {
-            dark: true,
-            bg: hex("#15181E"),
-            surface: hex("#1C212A"),
-            elevated: hex("#252C37"),
-            text: hex("#E9EDF3"),
-            muted: hex("#9BA6B6"),
-            primary: hex("#74B0E8"),
-            on_primary: hex("#101720"),
-            accent: hex("#E8A857"),
-            border: hex("#303947"),
-            danger: hex("#E57373"),
-            success: hex("#6DBE8E"),
-            hist_r: hex("#E57373"),
-            hist_g: hex("#6DBE8E"),
-            hist_b: hex("#74B0E8"),
-        }
-    }
+        // Layer by lightness: dark mode brightens the surface; light mode uses
+        // borders and a subtle tint for separation.
+        let elevated = if dark {
+            mix(surface, text, 0.055)
+        } else {
+            mix(surface, bg, 0.55)
+        };
+        let border = if dark {
+            mix(surface, text, 0.16)
+        } else {
+            mix(surface, text, 0.13)
+        };
 
-    pub fn light() -> Self {
+        // Status & RGB histogram colors from signature-themes.md.
+        let (danger, success, hist_b) = if dark {
+            (hex("#FF8A85"), hex("#5FD39A"), hex("#74B0E8"))
+        } else {
+            (hex("#BC2F32"), hex("#1F7A4D"), hex("#2F6DB5"))
+        };
+
         Self {
-            dark: false,
-            bg: hex("#EEF1F5"),
-            surface: hex("#FFFFFF"),
-            elevated: hex("#F7F9FC"),
-            text: hex("#1B222C"),
-            muted: hex("#5E6B7C"),
-            primary: hex("#2C6BA6"),
-            on_primary: hex("#FFFFFF"),
-            accent: hex("#A35F12"),
-            border: hex("#D3DBE5"),
-            danger: hex("#C23B45"),
-            success: hex("#2E7D55"),
-            hist_r: hex("#C23B45"),
-            hist_g: hex("#2E7D55"),
-            hist_b: hex("#2C6BA6"),
+            dark,
+            palette,
+            bg,
+            surface,
+            elevated,
+            text,
+            muted: hex(c.muted),
+            primary,
+            on_primary: hex(c.on_primary),
+            accent: primary,
+            pop: hex(c.pop),
+            border,
+            danger,
+            success,
+            hist_r: danger,
+            hist_g: success,
+            hist_b,
         }
     }
 
@@ -130,6 +300,11 @@ impl Theme {
 
 fn hex(s: &str) -> Color32 {
     Color32::from_hex(s).unwrap_or(Color32::WHITE)
+}
+
+fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
+    let lerp = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t).round() as u8;
+    Color32::from_rgb(lerp(a.r(), b.r()), lerp(a.g(), b.g()), lerp(a.b(), b.b()))
 }
 
 /// Load a CJK-capable system font plus a symbol fallback so text renders cleanly.

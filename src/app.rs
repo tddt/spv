@@ -5,7 +5,7 @@ use std::time::Duration;
 use egui::{ColorImage, Context, Key, Modifiers, TextureHandle, TextureOptions, vec2};
 
 use crate::browser::{self, MediaFile};
-use crate::config::{Config, SortKey, ThemeMode, ViewMode};
+use crate::config::{Config, Palette, SortKey, ThemeMode, ViewMode};
 use crate::dialog;
 use crate::histogram::Histogram;
 use crate::icons::{self, Icon};
@@ -76,6 +76,7 @@ pub struct ViewerApp {
     rename_state: Option<(usize, String)>,
     export_state: Option<(usize, String, u8)>,
     show_shortcuts: bool,
+    show_palette_menu: bool,
     filter_text: String,
     favorites_only: bool,
     grid_thumb_size: u32,
@@ -93,7 +94,7 @@ impl ViewerApp {
     pub fn new() -> Self {
         let config = Config::load();
         let initial_thumb_size = config.thumbnail_size;
-        let theme = Theme::from_mode(config.theme, true);
+        let theme = Theme::from_mode(config.theme, config.palette, true);
         let current_dir = config
             .last_directory
             .clone()
@@ -122,6 +123,7 @@ impl ViewerApp {
             rename_state: None,
             export_state: None,
             show_shortcuts: false,
+            show_palette_menu: false,
             filter_text: String::new(),
             favorites_only: false,
             grid_thumb_size: initial_thumb_size,
@@ -293,6 +295,7 @@ impl ViewerApp {
         let mut toggle_info = false;
         let mut toggle_grid = false;
         let mut toggle_theme = false;
+        let mut next_palette = false;
         let mut toggle_checker = false;
         let mut shortcuts = false;
         let mut esc = false;
@@ -378,6 +381,12 @@ impl ViewerApp {
             }
             if i.key_pressed(Key::T) && ctrl {
                 toggle_theme = true;
+            }
+            if i.key_pressed(Key::P)
+                && i.modifiers.is_none()
+                && ctx.memory(|m| m.focused().is_none())
+            {
+                next_palette = true;
             }
             if i.key_pressed(Key::K) {
                 toggle_checker = true;
@@ -486,8 +495,20 @@ impl ViewerApp {
                 ThemeMode::Dark => ThemeMode::Light,
                 _ => ThemeMode::Dark,
             };
-            self.theme = Theme::from_mode(self.config.theme, true);
+            self.theme = Theme::from_mode(self.config.theme, self.config.palette, true);
             self.theme.apply(ctx);
+            self.save_config();
+        }
+        if next_palette && self.rename_state.is_none() && self.export_state.is_none() {
+            self.config.palette = self.config.palette.next();
+            self.notify(
+                format!(
+                    "配色：{} · {}",
+                    self.config.palette.code(),
+                    self.config.palette.name()
+                ),
+                false,
+            );
             self.save_config();
         }
         if toggle_checker {
@@ -501,6 +522,7 @@ impl ViewerApp {
             self.rename_state = None;
             self.export_state = None;
             self.show_shortcuts = false;
+            self.show_palette_menu = false;
             if self.slideshow {
                 self.slideshow = false;
             }
@@ -859,6 +881,20 @@ impl ViewerApp {
                         self.toggle_current_favorite();
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let palette_tip = format!(
+                            "8 套色彩方案 (P) · 当前：{} {}",
+                            theme.palette.code(),
+                            theme.palette.name()
+                        );
+                        if icons::icon_button(
+                            ui,
+                            Icon::Palette,
+                            &palette_tip,
+                            self.show_palette_menu,
+                            &theme,
+                        ) {
+                            self.show_palette_menu = !self.show_palette_menu;
+                        }
                         if icons::icon_button(ui, Icon::Help, "快捷键帮助 (F1)", false, &theme)
                         {
                             self.show_shortcuts = true;
@@ -1143,7 +1179,7 @@ impl ViewerApp {
                                 ui.painter(),
                                 Icon::Star { filled: true },
                                 star,
-                                theme.accent,
+                                theme.pop,
                             );
                         }
                         if row_resp.clicked() {
@@ -1683,8 +1719,124 @@ impl ViewerApp {
             });
     }
 
+    fn draw_palette_menu(&mut self, ctx: &Context, theme: &Theme) {
+        if !self.show_palette_menu {
+            return;
+        }
+        let selected = self.config.palette;
+        let mode = self.config.theme;
+        let system_dark = self.system_dark;
+        egui::Window::new("色彩方案")
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0))
+            .frame(dialog_frame(theme))
+            .show(ctx, |ui| {
+                ui.label(
+                    egui::RichText::new("color-system · 八套灵感色卡，深浅双模式")
+                        .size(11.0)
+                        .color(theme.muted),
+                );
+                ui.add_space(8.0);
+                for p in Palette::ALL {
+                    let preview = Theme::from_mode(mode, p, system_dark);
+                    let is_sel = p == selected;
+                    let (rect, resp) =
+                        ui.allocate_exact_size(vec2(332.0, 44.0), egui::Sense::click());
+                    let bg = if is_sel {
+                        preview
+                            .primary
+                            .gamma_multiply(if preview.dark { 0.22 } else { 0.14 })
+                    } else if resp.hovered() {
+                        theme.elevated
+                    } else {
+                        theme.surface
+                    };
+                    ui.painter().rect_filled(rect, 8.0, bg);
+                    ui.painter().rect_stroke(
+                        rect,
+                        8.0,
+                        egui::Stroke::new(
+                            1.0,
+                            if is_sel {
+                                preview.primary
+                            } else {
+                                theme.border
+                            },
+                        ),
+                        egui::StrokeKind::Inside,
+                    );
+                    if is_sel {
+                        ui.painter().rect_filled(
+                            egui::Rect::from_min_size(
+                                rect.min + vec2(0.0, 6.0),
+                                vec2(3.0, rect.height() - 12.0),
+                            ),
+                            1.5,
+                            preview.primary,
+                        );
+                    }
+                    let mut x = rect.min.x + 12.0;
+                    let sw = 18.0;
+                    let sh = 16.0;
+                    let sy = rect.center().y - sh / 2.0;
+                    for color in [preview.bg, preview.surface, preview.primary, preview.pop] {
+                        let sw_rect = egui::Rect::from_min_size(egui::pos2(x, sy), vec2(sw, sh));
+                        ui.painter().rect_filled(sw_rect, 4.0, color);
+                        ui.painter().rect_stroke(
+                            sw_rect,
+                            4.0,
+                            egui::Stroke::new(1.0, theme.border),
+                            egui::StrokeKind::Inside,
+                        );
+                        x += sw + 4.0;
+                    }
+                    x += 8.0;
+                    ui.painter().text(
+                        egui::pos2(x, rect.min.y + 9.0),
+                        egui::Align2::LEFT_TOP,
+                        format!("{}  {}", p.code(), p.name()),
+                        egui::FontId::proportional(12.0),
+                        if is_sel { preview.primary } else { theme.text },
+                    );
+                    ui.painter().text(
+                        egui::pos2(x, rect.min.y + 26.0),
+                        egui::Align2::LEFT_TOP,
+                        p.mood(),
+                        egui::FontId::proportional(10.0),
+                        theme.muted,
+                    );
+                    if resp.clicked() {
+                        self.config.palette = p;
+                        self.save_config();
+                        self.show_palette_menu = false;
+                    }
+                }
+                ui.add_space(10.0);
+                ui.separator();
+                ui.horizontal(|ui| {
+                    ui.label(
+                        egui::RichText::new("明暗模式")
+                            .size(11.0)
+                            .color(theme.muted),
+                    );
+                    for (m, label) in [
+                        (ThemeMode::Dark, "深色"),
+                        (ThemeMode::Light, "浅色"),
+                        (ThemeMode::System, "跟随系统"),
+                    ] {
+                        if dialog_button(ui, label, mode == m, theme) {
+                            self.config.theme = m;
+                            self.save_config();
+                        }
+                    }
+                });
+            });
+    }
+
     fn draw_dialogs(&mut self, ctx: &Context) {
         let theme = self.theme.clone();
+        self.draw_palette_menu(ctx, &theme);
 
         if self.show_delete_confirm {
             egui::Window::new("移至回收站")
@@ -1832,7 +1984,8 @@ impl ViewerApp {
                     let rows = [
                         ("Ctrl+O / Ctrl+Shift+O", "打开图片 / 打开文件夹"),
                         ("← → / PgUp PgDn / , .", "上一张 / 下一张"),
-                        ("滚轮 / + - / 0 / 1", "缩放 / 适应窗口 / 实际大小"),
+                        ("滚轮 / Ctrl+滚轮", "上一张下一张 / 上滚放大下滚缩小"),
+                        ("+ - / 0 / 1", "缩放 / 适应窗口 / 实际大小"),
                         ("拖动 / 双击", "平移 / 适应与实际大小切换"),
                         ("R / Shift+R", "顺时针 / 逆时针旋转 90°"),
                         ("H / V / K", "水平翻转 / 垂直翻转 / 棋盘格"),
@@ -1842,7 +1995,7 @@ impl ViewerApp {
                         ("Ctrl+C / Ctrl+Shift+C", "复制路径 / 复制图像"),
                         ("Ctrl+E / Delete", "定位文件 / 移至回收站"),
                         ("Ctrl+B / Ctrl+I / Ctrl+G", "侧栏 / 信息面板 / 网格"),
-                        ("Ctrl+T / F1 / Esc", "主题 / 帮助 / 关闭对话框"),
+                        ("P / Ctrl+T / F1 / Esc", "切换配色 / 明暗 / 帮助 / 关闭"),
                     ];
                     egui::Grid::new("shortcuts_grid")
                         .num_columns(2)
@@ -2009,7 +2162,7 @@ impl eframe::App for ViewerApp {
             theme::setup_fonts(ctx);
             self.fonts_ready = true;
         }
-        self.theme = Theme::from_mode(self.config.theme, self.system_dark);
+        self.theme = Theme::from_mode(self.config.theme, self.config.palette, self.system_dark);
         self.theme.apply(ctx);
 
         if self.cache.poll() {
