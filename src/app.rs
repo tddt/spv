@@ -92,6 +92,7 @@ pub struct ViewerApp {
     want_fullscreen: bool,
     fullscreen: bool,
     system_dark: bool,
+    incoming: Option<std::sync::mpsc::Receiver<Vec<PathBuf>>>,
 }
 
 impl ViewerApp {
@@ -102,7 +103,10 @@ impl ViewerApp {
             .collect();
     }
 
-    pub fn new() -> Self {
+    pub fn new(
+        startup_args: Vec<String>,
+        incoming: Option<std::sync::mpsc::Receiver<Vec<PathBuf>>>,
+    ) -> Self {
         let config = Config::load();
         let initial_thumb_size = config.thumbnail_size;
         let theme = Theme::from_mode(config.theme, config.palette, true);
@@ -149,9 +153,10 @@ impl ViewerApp {
             want_fullscreen: false,
             fullscreen: false,
             system_dark: detect_system_dark(),
+            incoming,
         };
         // 文件关联双击图片时 Windows 会把路径作为命令行参数传入
-        let initial: Vec<PathBuf> = std::env::args().skip(1).map(PathBuf::from).collect();
+        let initial: Vec<PathBuf> = startup_args.into_iter().map(PathBuf::from).collect();
         if !initial.is_empty() {
             app.open_paths(initial);
         }
@@ -2608,6 +2613,7 @@ fn export_formats() -> Vec<(&'static str, &'static [&'static str])> {
 
 impl eframe::App for ViewerApp {
     fn logic(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
+        crate::single_instance::register_context(ctx);
         if !self.fonts_ready {
             theme::setup_fonts(ctx);
             self.fonts_ready = true;
@@ -2633,6 +2639,17 @@ impl eframe::App for ViewerApp {
                 self.step(1);
             }
             ctx.request_repaint_after(Duration::from_millis(100));
+        }
+
+        // 后续启动（双击关联图片）转发过来的文件路径
+        if let Some(rx) = &self.incoming {
+            let mut forwarded = Vec::new();
+            while let Ok(paths) = rx.try_recv() {
+                forwarded.extend(paths);
+            }
+            if !forwarded.is_empty() {
+                self.open_paths(forwarded);
+            }
         }
 
         // Dropped files

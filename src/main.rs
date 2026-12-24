@@ -11,6 +11,7 @@ mod histogram;
 mod icons;
 mod image_cache;
 mod metadata;
+mod single_instance;
 mod theme;
 mod util;
 mod viewer;
@@ -29,6 +30,14 @@ fn window_icon() -> Option<egui::IconData> {
 }
 
 fn main() -> eframe::Result<()> {
+    // 智能单实例：若已有窗口在运行，把本次传入的图片路径转发过去并激活它，本进程直接退出。
+    let startup_args: Vec<String> = std::env::args().skip(1).collect();
+    let instance = match single_instance::acquire(&startup_args) {
+        Some(inst) => inst,
+        None => return Ok(()),
+    };
+    let incoming = instance.incoming;
+
     let mut viewport = egui::ViewportBuilder::default()
         .with_title(APP_NAME)
         .with_inner_size([1440.0, 900.0])
@@ -44,6 +53,6 @@ fn main() -> eframe::Result<()> {
     eframe::run_native(
         APP_NAME,
         options,
-        Box::new(|_cc| Ok(Box::new(app::ViewerApp::new()))),
+        Box::new(move |_cc| Ok(Box::new(app::ViewerApp::new(startup_args, incoming)))),
     )
 }
