@@ -262,7 +262,7 @@ impl Theme {
         visuals.widgets.noninteractive.bg_fill = self.surface;
         visuals.widgets.noninteractive.bg_stroke.color = self.border;
         visuals.widgets.noninteractive.fg_stroke.color = self.muted;
-        visuals.widgets.inactive.bg_fill = self.elevated;
+        visuals.widgets.inactive.bg_fill = mix(self.elevated, self.border, 0.65);
         visuals.widgets.inactive.bg_stroke.color = self.border;
         visuals.widgets.inactive.fg_stroke.color = self.text;
         visuals.widgets.hovered.bg_fill =
@@ -292,7 +292,9 @@ impl Theme {
             style.spacing.item_spacing = egui::vec2(8.0, 4.0);
             style.spacing.button_padding = egui::vec2(10.0, 6.0);
             style.spacing.window_margin = egui::Margin::same(16);
-            style.spacing.scroll.bar_width = 8.0;
+            style.spacing.scroll.bar_width = 10.0;
+            style.spacing.scroll.floating = false;
+            style.spacing.scroll.foreground_color = false;
         });
         ctx.set_theme(theme_kind);
     }

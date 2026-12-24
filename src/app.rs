@@ -1896,19 +1896,25 @@ impl ViewerApp {
         let mut all_action: Option<bool> = None;
         let mut open_default_apps = false;
 
+        let viewport = ctx.viewport_rect();
+        let win_w = (viewport.width() - 48.0).clamp(360.0, 560.0);
+        let win_h = (viewport.height() - 48.0).clamp(380.0, 780.0);
         egui::Window::new("设置")
             .collapsible(false)
             .resizable(false)
-            .default_width(560.0)
+            .fixed_size(vec2(win_w, win_h))
             .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0))
             .frame(dialog_frame(theme))
             .show(ctx, |ui| {
+                egui::ScrollArea::vertical()
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
                 ui.label(
                     egui::RichText::new("外观、浏览偏好与 Windows 文件关联")
                         .size(11.0)
                         .color(theme.muted),
                 );
-                ui.add_space(10.0);
+                ui.add_space(6.0);
 
                 // ── 外观 ──────────────────────────────────────────
                 ui.label(egui::RichText::new("外观").size(13.0).strong());
@@ -1926,7 +1932,7 @@ impl ViewerApp {
                             let preview = Theme::from_mode(mode, p, system_dark);
                             let is_sel = p == selected;
                             let (rect, resp) =
-                                ui.allocate_exact_size(vec2(248.0, 38.0), egui::Sense::click());
+                                ui.allocate_exact_size(vec2(248.0, 34.0), egui::Sense::click());
                             let bg = if is_sel {
                                 preview
                                     .primary
@@ -1976,7 +1982,7 @@ impl ViewerApp {
                         }
                     });
                 }
-                ui.add_space(8.0);
+                ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     ui.label(
                         egui::RichText::new("明暗模式")
@@ -2206,6 +2212,15 @@ impl ViewerApp {
                         .color(theme.pop),
                     );
                 }
+                    });
+                ui.add_space(8.0);
+                ui.separator();
+                ui.add_space(8.0);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if dialog_button(ui, "关闭", true, theme) {
+                        self.show_settings = false;
+                    }
+                });
             });
 
         if let Some((ext, enable)) = toggle_ext {
