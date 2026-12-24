@@ -7,6 +7,7 @@ use egui::{ColorImage, Context, Key, Modifiers, TextureHandle, TextureOptions, v
 use crate::browser::{self, MediaFile};
 use crate::config::{Config, Palette, SortKey, ThemeMode, ViewMode};
 use crate::dialog;
+use crate::file_assoc;
 use crate::histogram::Histogram;
 use crate::icons::{self, Icon};
 use crate::image_cache::{ImageCache, to_color_image};
@@ -77,6 +78,9 @@ pub struct ViewerApp {
     export_state: Option<(usize, String, u8)>,
     show_shortcuts: bool,
     show_palette_menu: bool,
+    show_settings: bool,
+    show_extra_assoc: bool,
+    assoc_state: Vec<(String, bool)>,
     filter_text: String,
     favorites_only: bool,
     grid_thumb_size: u32,
@@ -91,6 +95,13 @@ pub struct ViewerApp {
 }
 
 impl ViewerApp {
+    fn refresh_assoc_state(&mut self) {
+        self.assoc_state = file_assoc::ALL_EXTENSIONS
+            .iter()
+            .map(|ext| ((*ext).to_string(), file_assoc::is_associated(ext)))
+            .collect();
+    }
+
     pub fn new() -> Self {
         let config = Config::load();
         let initial_thumb_size = config.thumbnail_size;
@@ -107,7 +118,7 @@ impl ViewerApp {
             config.sort_desc,
         );
         let index = if files.is_empty() { None } else { Some(0) };
-        Self {
+        let mut app = Self {
             config,
             theme,
             cache: ImageCache::new(),
@@ -124,6 +135,9 @@ impl ViewerApp {
             export_state: None,
             show_shortcuts: false,
             show_palette_menu: false,
+            show_settings: false,
+            show_extra_assoc: false,
+            assoc_state: Vec::new(),
             filter_text: String::new(),
             favorites_only: false,
             grid_thumb_size: initial_thumb_size,
@@ -135,7 +149,13 @@ impl ViewerApp {
             want_fullscreen: false,
             fullscreen: false,
             system_dark: detect_system_dark(),
+        };
+        // 文件关联双击图片时 Windows 会把路径作为命令行参数传入
+        let initial: Vec<PathBuf> = std::env::args().skip(1).map(PathBuf::from).collect();
+        if !initial.is_empty() {
+            app.open_paths(initial);
         }
+        app
     }
 
     fn notify(&mut self, msg: impl Into<String>, is_error: bool) {
@@ -298,6 +318,7 @@ impl ViewerApp {
         let mut next_palette = false;
         let mut toggle_checker = false;
         let mut shortcuts = false;
+        let mut settings = false;
         let mut esc = false;
         let mut enter = false;
 
@@ -397,6 +418,9 @@ impl ViewerApp {
                     .any(|e| matches!(e, egui::Event::Text(t) if t == "?"))
             {
                 shortcuts = true;
+            }
+            if (i.key_pressed(Key::Comma) && ctrl) || i.key_pressed(Key::F10) {
+                settings = true;
             }
             if i.key_pressed(Key::Escape) {
                 esc = true;
@@ -517,12 +541,20 @@ impl ViewerApp {
         if shortcuts {
             self.show_shortcuts = true;
         }
+        if settings {
+            self.show_settings = !self.show_settings;
+            self.show_palette_menu = false;
+            if self.show_settings {
+                self.refresh_assoc_state();
+            }
+        }
         if esc {
             self.show_delete_confirm = false;
             self.rename_state = None;
             self.export_state = None;
             self.show_shortcuts = false;
             self.show_palette_menu = false;
+            self.show_settings = false;
             if self.slideshow {
                 self.slideshow = false;
             }
@@ -894,6 +926,19 @@ impl ViewerApp {
                             &theme,
                         ) {
                             self.show_palette_menu = !self.show_palette_menu;
+                        }
+                        if icons::icon_button(
+                            ui,
+                            Icon::Settings,
+                            "设置与文件关联 (Ctrl+,)",
+                            self.show_settings,
+                            &theme,
+                        ) {
+                            self.show_settings = !self.show_settings;
+                            self.show_palette_menu = false;
+                            if self.show_settings {
+                                self.refresh_assoc_state();
+                            }
                         }
                         if icons::icon_button(ui, Icon::Help, "快捷键帮助 (F1)", false, &theme)
                         {
@@ -1433,7 +1478,7 @@ impl ViewerApp {
             ui.add_space(32.0);
             ui.label(
                 egui::RichText::new(
-                    "← / → 切换  ·  滚轮缩放  ·  拖动平移  ·  空格幻灯片  ·  F1 快捷键",
+                    "← / → 切换  ·  滚轮切图  ·  Ctrl+滚轮缩放  ·  空格幻灯片  ·  F1 快捷键",
                 )
                 .size(11.0)
                 .color(theme.muted),
@@ -1834,9 +1879,384 @@ impl ViewerApp {
             });
     }
 
+    fn draw_settings(&mut self, ctx: &Context, theme: &Theme) {
+        if !self.show_settings {
+            return;
+        }
+        let mode = self.config.theme;
+        let selected = self.config.palette;
+        let system_dark = self.system_dark;
+        let assoc_map: HashMap<String, bool> = self.assoc_state.iter().cloned().collect();
+        let assoc_count = assoc_map.values().filter(|v| **v).count();
+        let exe_path = file_assoc::current_exe()
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "未知".into());
+        let overrides = file_assoc::has_user_choice_overrides();
+        let mut toggle_ext: Option<(String, bool)> = None;
+        let mut all_action: Option<bool> = None;
+        let mut open_default_apps = false;
+
+        egui::Window::new("设置")
+            .collapsible(false)
+            .resizable(false)
+            .default_width(560.0)
+            .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0))
+            .frame(dialog_frame(theme))
+            .show(ctx, |ui| {
+                ui.label(
+                    egui::RichText::new("外观、浏览偏好与 Windows 文件关联")
+                        .size(11.0)
+                        .color(theme.muted),
+                );
+                ui.add_space(10.0);
+
+                // ── 外观 ──────────────────────────────────────────
+                ui.label(egui::RichText::new("外观").size(13.0).strong());
+                ui.add_space(6.0);
+                ui.label(
+                    egui::RichText::new("8 套灵感色卡 · 按 P 快速轮换")
+                        .size(11.0)
+                        .color(theme.muted),
+                );
+                ui.add_space(6.0);
+                for row in 0..4 {
+                    ui.horizontal(|ui| {
+                        for col in 0..2 {
+                            let p = Palette::ALL[row + col * 4];
+                            let preview = Theme::from_mode(mode, p, system_dark);
+                            let is_sel = p == selected;
+                            let (rect, resp) =
+                                ui.allocate_exact_size(vec2(248.0, 38.0), egui::Sense::click());
+                            let bg = if is_sel {
+                                preview
+                                    .primary
+                                    .gamma_multiply(if preview.dark { 0.22 } else { 0.14 })
+                            } else if resp.hovered() {
+                                theme.elevated
+                            } else {
+                                theme.surface
+                            };
+                            ui.painter().rect_filled(rect, 8.0, bg);
+                            ui.painter().rect_stroke(
+                                rect,
+                                8.0,
+                                egui::Stroke::new(
+                                    1.0,
+                                    if is_sel { preview.primary } else { theme.border },
+                                ),
+                                egui::StrokeKind::Inside,
+                            );
+                            let mut x = rect.min.x + 10.0;
+                            for color in [preview.bg, preview.surface, preview.primary, preview.pop]
+                            {
+                                let sw = egui::Rect::from_min_size(
+                                    egui::pos2(x, rect.center().y - 7.0),
+                                    vec2(14.0, 14.0),
+                                );
+                                ui.painter().rect_filled(sw, 3.0, color);
+                                ui.painter().rect_stroke(
+                                    sw,
+                                    3.0,
+                                    egui::Stroke::new(1.0, theme.border),
+                                    egui::StrokeKind::Inside,
+                                );
+                                x += 17.0;
+                            }
+                            ui.painter().text(
+                                egui::pos2(x + 6.0, rect.center().y),
+                                egui::Align2::LEFT_CENTER,
+                                format!("{} {}", p.code(), p.name()),
+                                egui::FontId::proportional(12.0),
+                                if is_sel { preview.primary } else { theme.text },
+                            );
+                            if resp.clicked() {
+                                self.config.palette = p;
+                                self.save_config();
+                            }
+                        }
+                    });
+                }
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    ui.label(
+                        egui::RichText::new("明暗模式")
+                            .size(11.0)
+                            .color(theme.muted),
+                    );
+                    for (m, label) in [
+                        (ThemeMode::Dark, "深色"),
+                        (ThemeMode::Light, "浅色"),
+                        (ThemeMode::System, "跟随系统"),
+                    ] {
+                        if dialog_button(ui, label, mode == m, theme) {
+                            self.config.theme = m;
+                            self.save_config();
+                        }
+                    }
+                    ui.add_space(10.0);
+                    ui.label(
+                        egui::RichText::new("缩略图")
+                            .size(11.0)
+                            .color(theme.muted),
+                    );
+                    if ui
+                        .add(
+                            egui::Slider::new(&mut self.grid_thumb_size, 96..=320)
+                                .show_value(false)
+                                .step_by(4.0),
+                        )
+                        .changed()
+                    {
+                        self.config.thumbnail_size = self.grid_thumb_size;
+                        self.save_config();
+                    }
+                });
+                ui.add_space(12.0);
+                ui.separator();
+                ui.add_space(10.0);
+
+                // ── 浏览 ──────────────────────────────────────────
+                ui.label(egui::RichText::new("浏览").size(13.0).strong());
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    ui.label(
+                        egui::RichText::new("幻灯片间隔")
+                            .size(11.0)
+                            .color(theme.muted),
+                    );
+                    if ui
+                        .add(
+                            egui::Slider::new(&mut self.config.slideshow_interval_secs, 1.0..=10.0)
+                                .suffix(" 秒"),
+                        )
+                        .changed()
+                    {
+                        self.config_dirty = true;
+                    }
+                });
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    if icons::small_action(
+                        ui,
+                        Some(Icon::Check {
+                            checked: self.config.show_sidebar,
+                        }),
+                        "显示侧边栏",
+                        "",
+                        self.config.show_sidebar,
+                        theme,
+                    ) {
+                        self.config.show_sidebar = !self.config.show_sidebar;
+                        self.save_config();
+                    }
+                    if icons::small_action(
+                        ui,
+                        Some(Icon::Check {
+                            checked: self.config.show_info_panel,
+                        }),
+                        "显示信息面板",
+                        "",
+                        self.config.show_info_panel,
+                        theme,
+                    ) {
+                        self.config.show_info_panel = !self.config.show_info_panel;
+                        self.save_config();
+                    }
+                    if icons::small_action(
+                        ui,
+                        Some(Icon::Check {
+                            checked: self.config.show_status_bar,
+                        }),
+                        "显示状态栏",
+                        "",
+                        self.config.show_status_bar,
+                        theme,
+                    ) {
+                        self.config.show_status_bar = !self.config.show_status_bar;
+                        self.save_config();
+                    }
+                });
+                ui.add_space(12.0);
+                ui.separator();
+                ui.add_space(10.0);
+
+                // ── 文件关联 ──────────────────────────────────────
+                ui.horizontal(|ui| {
+                    ui.label(
+                        egui::RichText::new("文件关联（Windows）")
+                            .size(13.0)
+                            .strong(),
+                    );
+                    ui.add_space(8.0);
+                    ui.label(
+                        egui::RichText::new(format!(
+                            "已关联 {assoc_count} / {} 种格式",
+                            file_assoc::ALL_EXTENSIONS.len()
+                        ))
+                        .size(11.0)
+                        .color(if assoc_count > 0 {
+                            theme.success
+                        } else {
+                            theme.muted
+                        }),
+                    );
+                });
+                ui.add_space(5.0);
+                ui.label(
+                    egui::RichText::new(
+                        "关联后双击图片即可用 SPV 打开；仅修改当前用户注册表，无需管理员权限。",
+                    )
+                    .size(11.0)
+                    .color(theme.muted),
+                );
+                ui.label(
+                    egui::RichText::new(truncate_str(&exe_path, 68))
+                        .size(10.0)
+                        .color(theme.muted),
+                )
+                .on_hover_text(&exe_path);
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    if dialog_button(ui, "关联全部格式", true, theme) {
+                        all_action = Some(true);
+                    }
+                    ui.add_space(6.0);
+                    if dialog_button(ui, "取消全部关联", false, theme) {
+                        all_action = Some(false);
+                    }
+                    ui.add_space(6.0);
+                    if dialog_button(ui, "系统默认应用设置", false, theme) {
+                        open_default_apps = true;
+                    }
+                });
+                ui.add_space(10.0);
+                ui.label(
+                    egui::RichText::new("常用格式")
+                        .size(11.0)
+                        .color(theme.muted),
+                );
+                ui.add_space(4.0);
+                for row in 0..2 {
+                    ui.horizontal(|ui| {
+                        for col in 0..4 {
+                            let ext = file_assoc::COMMON_EXTENSIONS[row * 4 + col];
+                            let on = assoc_map.get(ext).copied().unwrap_or(false);
+                            if icons::small_action(
+                                ui,
+                                Some(Icon::Check { checked: on }),
+                                &format!(".{}", ext.to_uppercase()),
+                                if on { "点击取消关联" } else { "点击关联" },
+                                on,
+                                theme,
+                            ) {
+                                toggle_ext = Some((ext.to_string(), !on));
+                            }
+                        }
+                    });
+                }
+                ui.add_space(8.0);
+                if ui
+                    .add(egui::Button::new(
+                        egui::RichText::new(if self.show_extra_assoc {
+                            "收起更多格式".to_string()
+                        } else {
+                            format!("更多格式（{} 种）", file_assoc::EXTRA_EXTENSIONS.len())
+                        })
+                        .size(11.0)
+                        .color(theme.accent),
+                    )
+                    .frame(false)
+                    .corner_radius(6.0))
+                    .clicked()
+                {
+                    self.show_extra_assoc = !self.show_extra_assoc;
+                }
+                if self.show_extra_assoc {
+                    ui.add_space(4.0);
+                    for row in 0..file_assoc::EXTRA_EXTENSIONS.len().div_ceil(4) {
+                        ui.horizontal(|ui| {
+                            for col in 0..4 {
+                                let idx = row * 4 + col;
+                                if idx >= file_assoc::EXTRA_EXTENSIONS.len() {
+                                    break;
+                                }
+                                let ext = file_assoc::EXTRA_EXTENSIONS[idx];
+                                let on = assoc_map.get(ext).copied().unwrap_or(false);
+                                if icons::small_action(
+                                    ui,
+                                    Some(Icon::Check { checked: on }),
+                                    &format!(".{}", ext.to_uppercase()),
+                                    if on { "点击取消关联" } else { "点击关联" },
+                                    on,
+                                    theme,
+                                ) {
+                                    toggle_ext = Some((ext.to_string(), !on));
+                                }
+                            }
+                        });
+                    }
+                }
+                if overrides {
+                    ui.add_space(8.0);
+                    ui.label(
+                        egui::RichText::new(
+                            "部分格式在系统「默认应用」中指定了其他程序；若双击未用 SPV 打开，请点上方「系统默认应用设置」确认。",
+                        )
+                        .size(10.0)
+                        .color(theme.pop),
+                    );
+                }
+            });
+
+        if let Some((ext, enable)) = toggle_ext {
+            match file_assoc::set_associated(&ext, enable) {
+                Ok(()) => {
+                    if let Some(entry) = self.assoc_state.iter_mut().find(|(e, _)| *e == ext) {
+                        entry.1 = enable;
+                    }
+                    self.notify(
+                        format!(
+                            ".{} {}",
+                            ext.to_uppercase(),
+                            if enable {
+                                "已关联"
+                            } else {
+                                "已取消关联"
+                            }
+                        ),
+                        false,
+                    );
+                }
+                Err(e) => self.notify(e, true),
+            }
+        }
+        if let Some(enable) = all_action {
+            match file_assoc::set_all(enable) {
+                Ok(_) => {
+                    self.refresh_assoc_state();
+                    self.notify(
+                        if enable {
+                            "已关联全部 24 种图片格式"
+                        } else {
+                            "已取消全部文件关联"
+                        },
+                        false,
+                    );
+                }
+                Err(e) => self.notify(e, true),
+            }
+        }
+        if open_default_apps {
+            if let Err(e) = file_assoc::open_default_apps_settings() {
+                self.notify(e, true);
+            }
+        }
+    }
+
     fn draw_dialogs(&mut self, ctx: &Context) {
         let theme = self.theme.clone();
         self.draw_palette_menu(ctx, &theme);
+        self.draw_settings(ctx, &theme);
 
         if self.show_delete_confirm {
             egui::Window::new("移至回收站")
@@ -1996,6 +2416,7 @@ impl ViewerApp {
                         ("Ctrl+E / Delete", "定位文件 / 移至回收站"),
                         ("Ctrl+B / Ctrl+I / Ctrl+G", "侧栏 / 信息面板 / 网格"),
                         ("P / Ctrl+T / F1 / Esc", "切换配色 / 明暗 / 帮助 / 关闭"),
+                        ("Ctrl+, / F10", "打开设置与文件关联"),
                     ];
                     egui::Grid::new("shortcuts_grid")
                         .num_columns(2)

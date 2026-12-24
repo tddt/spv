@@ -6,6 +6,7 @@ mod app;
 mod browser;
 mod config;
 mod dialog;
+mod file_assoc;
 mod histogram;
 mod icons;
 mod image_cache;
@@ -16,13 +17,28 @@ mod viewer;
 
 const APP_NAME: &str = "简单图片浏览器";
 
+fn window_icon() -> Option<egui::IconData> {
+    let rgba = image::load_from_memory(include_bytes!("../assets/icon_64.png"))
+        .ok()?
+        .to_rgba8();
+    Some(egui::IconData {
+        rgba: rgba.to_vec(),
+        width: rgba.width(),
+        height: rgba.height(),
+    })
+}
+
 fn main() -> eframe::Result<()> {
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_title(APP_NAME)
+        .with_inner_size([1440.0, 900.0])
+        .with_min_inner_size([720.0, 480.0])
+        .with_drag_and_drop(true);
+    if let Some(icon) = window_icon() {
+        viewport = viewport.with_icon(icon);
+    }
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_title(APP_NAME)
-            .with_inner_size([1440.0, 900.0])
-            .with_min_inner_size([720.0, 480.0])
-            .with_drag_and_drop(true),
+        viewport,
         ..Default::default()
     };
     eframe::run_native(

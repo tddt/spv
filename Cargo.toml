@@ -16,6 +16,7 @@ image = { version = "0.25", default-features = false, features = [
 windows = { version = "0.62", features = [
     "Win32_Foundation",
     "Win32_System_Com",
+    "Win32_System_Registry",
     "Win32_UI_Controls_Dialogs",
     "Win32_UI_Shell",
     "Win32_UI_Shell_Common",
@@ -27,6 +28,9 @@ dirs = "6"
 rayon = "1"
 arboard = "3"
 trash = "5"
+
+[build-dependencies]
+winres = "0.1"
 
 [profile.release]
 opt-level = 3

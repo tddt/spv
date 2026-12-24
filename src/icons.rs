@@ -35,6 +35,7 @@ pub enum Icon {
     Sun,
     Moon,
     Palette,
+    Settings,
     Ellipsis,
     Search,
     Check { checked: bool },
@@ -271,6 +272,13 @@ pub fn paint(painter: &Painter, icon: Icon, rect: Rect, color: Color32) {
             c.disc((10.8, 6.2), 1.0);
             c.disc((5.8, 9.8), 1.0);
             c.circle((10.2, 10.2), 1.35);
+        }
+        Icon::Settings => {
+            // Sliders / adjustments: clearly distinct from the Sun theme icon
+            for (y, x) in [(4.0, 5.2), (8.0, 10.8), (12.0, 6.4)] {
+                c.seg((2.0, y), (14.0, y));
+                c.disc((x, y), 1.7);
+            }
         }
         Icon::Ellipsis => {
             c.disc((3.4, 8.0), 1.5);
